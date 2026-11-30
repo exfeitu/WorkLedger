@@ -5,8 +5,8 @@ import { MemoItem, MemoType, MemoStep } from "@/types";
 import { BASE_TAGS } from "@/lib/constants";
 import { genId } from "@/lib/utils";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
-import { RichTextEditor, sanitizeRichHtml } from "@/components/rich-text-editor";
-import { MemoStepsEditor } from "@/components/memo-steps-editor";
+import { RichTextEditor, sanitizeRichHtml } from "@/features/memo/components/rich-text-editor";
+import { MemoStepsEditor } from "@/features/memo/components/memo-steps-editor";
 
 type MemoFormPanelProps = {
   type: MemoType;

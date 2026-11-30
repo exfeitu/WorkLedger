@@ -52,11 +52,11 @@ npm test        # vitest 单元测试
 | 文件 | 职责 |
 |---|---|
 | `types.ts` | 数据契约，所有类型定义 |
-| `app/page.tsx` | 首页，状态中心，使用 `useAppData()` hook |
-| `app/calendar/page.tsx` | 日历页，共享 `useAppData()` hook |
-| `app/memo/page.tsx` | 备忘录/知识库页：复盘心得 + 周期备忘 |
+| `features/workspace/workspace-page.tsx` | 首页，状态中心，使用 `useAppData()` hook |
+| `features/calendar/calendar-page.tsx` | 日历页，共享 `useAppData()` hook |
+| `features/memo/memo-page.tsx` | 备忘录/知识库页：复盘心得 + 周期备忘 |
 | `components/app-header.tsx` | 三页共用的顶部导航栏 |
-| `components/day-timeline.tsx` | 自适应时间轴（1/3/7/30 天切换、滚轮、拖拽、详情选择） |
+| `features/timeline/components/day-timeline.tsx` | 自适应时间轴（1/3/7/30 天切换、滚轮、拖拽、详情选择） |
 | `components/memo-*.tsx` | 备忘录列表、编辑、详情与步骤编辑 |
 | `lib/storage.ts` | 存储层统一出口（re-export） |
 | `lib/storage-migrate.ts` | 数据版本迁移系统 |
@@ -78,3 +78,34 @@ npm test        # vitest 单元测试
 - `docs/AI-DEVELOPMENT.md` — AI 辅助开发方法论和流程
 - `docs/TODO.md` — 后续改进清单
 - `README.md` — 用户文档
+
+## Architecture V1
+
+Routes under app/ are thin exports of feature pages under features/.
+Keep business-specific UI in its feature directory; reusable UI stays in components/.
+Calendar and workspace share lib/ledger-operations.ts; memo mutations use
+lib/memo-operations.ts. V3 replaces the initial V1 undo and persistence hooks with sync-model and the local repository.
+Do not import feature UI from shared components/hooks, or routes from feature code.
+
+## Architecture V2 (2026-11-28)
+
+- app/layout.tsx mounts components/app-data-provider.tsx exactly once around routes.
+- hooks/use-app-data.ts: useAppDataState owns the live snapshots; useAppData consumes context.
+  Client-side navigation preserves data, the 3-second sync timer and separate undo histories.
+  Browser reloads still initialize from the existing LocalStorage format.
+- features/ledger/hooks/use-ledger-editor.ts: shared task/record editor controller for calendar and workspace.
+- hooks/use-data-panels.ts: shared settings/import/export callbacks and panel state.
+- features/workspace/hooks/use-workspace-view.ts: memoized filtering, trees, search and linked titles.
+- tests/shared-state.spec.ts: cross-route state and undo regression tests.
+- The architecture check restricts useAppDataState to the root provider.
+- V3 remains responsible for in-flight sync races, conflict resolution and storage adapters.
+
+## Architecture V3
+
+Use AppDataProvider as the sole state owner. Use sync-model for pure merge, tombstone,
+rebase and undo rules; sync-coordinator for queued remote orchestration; storage-sync-local
+and storage-gist as repositories. Do not call GitHub transport from feature components.
+SettingsPanel uses the same syncNow/loadCloudSnapshot commands as automatic sync.
+Never write after a failed or invalid remote read. Do not test with the user's real Gist.
+The optional cloud sync metadata is additive to version 3; update all clients.
+See docs/ARCHITECTURE.md, V3, for limitations and migration rules.

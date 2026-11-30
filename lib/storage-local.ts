@@ -182,9 +182,45 @@ export function saveMemosToStorage(memos: MemoItem[]): void {
 /**
  * 读取用户自定义标签列表
  */
+/**
+ * V3 strict snapshot write. Use the existing keys and roll back completed
+ * writes if a browser quota/storage error occurs. Metadata is written first.
+ * The Web Storage API does not provide a multi-key crash-atomic transaction.
+ */
+export function saveLedgerBundle(data: { events: EventItem[]; todos: TodoItem[]; memos: MemoItem[]; customTags: string[]; sync: unknown }): void {
+  if (typeof window === "undefined") return;
+  const values: [string, string][] = [
+    ["work-ledger-sync-meta", JSON.stringify(data.sync)],
+    [STORAGE_KEY_EVENTS, JSON.stringify(data.events)],
+    [STORAGE_KEY_TODOS, JSON.stringify(data.todos)],
+    [STORAGE_KEY_MEMOS, JSON.stringify(data.memos)],
+    [STORAGE_KEY_CUSTOM_TAGS, JSON.stringify(data.customTags)],
+    [STORAGE_KEY_VERSION, String(CURRENT_DATA_VERSION)],
+  ];
+  const previous = values.map(([key]) => [key, localStorage.getItem(key)] as const);
+  const applied: number[] = [];
+  try {
+    values.forEach(([key, value], index) => {
+      if (previous[index][1] === value) return;
+      localStorage.setItem(key, value);
+      applied.push(index);
+    });
+  } catch (error) {
+    for (const index of applied.reverse()) {
+      const [key, old] = previous[index];
+      try {
+        if (old === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, old);
+      } catch { /* retain original failure; never claim persistence succeeded */ }
+    }
+    throw error;
+  }
+}
+
 export function filterDeletedTags(tags: string[]): string[] {
   if (typeof window === "undefined") return tags;
   try {
+    if (localStorage.getItem("work-ledger-sync-meta")) return tags;
     const deleted = JSON.parse(localStorage.getItem("work-ledger-deleted-tags") ?? "[]") as string[];
     return tags.filter(tag => !deleted.includes(tag));
   } catch { return tags; }
@@ -290,6 +326,8 @@ export function clearAllStorage(): void {
   localStorage.removeItem(STORAGE_KEY_CUSTOM_TAGS);
   localStorage.removeItem(STORAGE_KEY_MEMOS);
   localStorage.removeItem(STORAGE_KEY_TIMELINE_MODE);
+  localStorage.removeItem("work-ledger-sync-meta");
+  localStorage.removeItem("work-ledger-deleted-tags");
   [
     LEGACY_STORAGE_KEYS.events,
     LEGACY_STORAGE_KEYS.todos,

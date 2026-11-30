@@ -10,37 +10,38 @@
 5. 修改后至少运行 `npm run check:architecture && npm run lint && npm run typecheck && npm test && npm run build`；UI 改动再跑对应 Playwright 与真实页面检查。
 6. 只有在确认工作区归属、测试通过且发布被授权后才提交/推送；不要把其他人的 WIP 混入发布。
 
-## 分层与依赖方向
+## Current architecture (V3)
+
 ```text
-app/*/page.tsx           页面装配、筛选、导航、弹窗开关
-        ↓
-components/*             UI 与输入/展示；通过 props 和 callbacks 通信
-        ↓
-lib/ledger-operations.ts  工作记录/待办的纯业务变更（返回完整关联快照）
-lib/timeline-adaptive.ts  时间数据、碰撞、聚合、日统计的纯计算
-lib/search-index.ts       三种数据的索引构建与文本匹配
-lib/search-results.ts     搜索结果的筛选与排序
-        ↓
-types.ts + lib/utils.ts   数据契约及共享纯函数
-        ↑
-hooks/use-app-data.ts     状态、撤销、读写与云同步编排（组件消费）
-        ↓
-lib/storage.ts → storage-local / storage-gist / storage-migrate
+app/*/page.tsx (thin route exports)
+    -> features/{workspace,calendar,memo}/*-page.tsx (composition)
+        -> features/*/components/ (feature UI)
+        -> components/ (shared UI)
+        -> hooks/use-app-data.ts (state and cloud orchestration)
+             -> lib/sync-model.ts (pure rules and undo)
+             -> lib/sync-coordinator.ts (remote queue and protocol)
+             -> lib/storage-sync-local.ts / lib/storage-gist.ts (repositories)
+        -> lib/ledger-operations.ts / lib/memo-operations.ts (pure commands)
+        -> lib/timeline-adaptive.ts / lib/search-index.ts / lib/search-results.ts
+        -> types.ts + lib/utils.ts
 ```
-这是一张职责图，不是运行时的严格单向 import 树：组件可读取 hook，纯函数不能反向读取 UI、React 或存储。
+
+Route modules are thin exports; feature UI is organized by capability. Shared components and
+hooks must not import feature UI or routes. Domain logic must not depend on React, UI, or storage adapters.
+Run npm run check:architecture to validate the enforced boundaries.
 
 ## 改动定位表
 | 需求 | 首先查看 | 必须联动 |
 |---|---|---|
-| 工作记录或待办保存/删除/批量状态 | `lib/ledger-operations.ts` | `app/page.tsx` 调用、`lib/__tests__/ledger-operations.test.ts` |
+| 工作记录或待办保存/删除/批量状态 | `lib/ledger-operations.ts` | `features/workspace/workspace-page.tsx` 调用、`lib/__tests__/ledger-operations.test.ts` |
 | 跨页面数据状态、撤销、云同步 | `hooks/use-app-data.ts` | `lib/storage-*.ts`、迁移与存储测试 |
 | 改数据字段 | `types.ts`、`lib/storage-migrate.ts` | `docs/PATTERNS.md` 的字段变更清单、导入导出和云端测试 |
-| 1 天任务/记录的重叠与统计 | `lib/timeline-adaptive.ts` | `components/adaptive-day-view.tsx`、timeline 单测及 E2E |
-| 3/7/30 天展示 | `components/adaptive-three-day-view.tsx`、`adaptive-week-view.tsx`、`adaptive-month-view.tsx` | `components/day-timeline.tsx`、timeline 单测/E2E |
-| 时间轴缩放、日期导航、详情选择 | `components/day-timeline.tsx` | `hooks/use-continuous-day-scroll.ts`、`components/timeline-detail-panel.tsx` |
-| 首页搜索与排序 | `lib/search-index.ts`、`lib/search-results.ts` | `components/search-panel.tsx`、相关单测；`app/page.tsx` 只保留 useMemo 组装 |
-| 日历 | `app/calendar/page.tsx` | Event/Todo 双向关联、日历 E2E |
-| 备忘录与富文本 | `app/memo/page.tsx`、`lib/memo.ts` | `components/memo-*.tsx`、memo 测试 |
+| 1 天任务/记录的重叠与统计 | `lib/timeline-adaptive.ts` | `features/timeline/components/adaptive-day-view.tsx`、timeline 单测及 E2E |
+| 3/7/30 天展示 | `features/timeline/components/adaptive-three-day-view.tsx`、`adaptive-week-view.tsx`、`adaptive-month-view.tsx` | `features/timeline/components/day-timeline.tsx`、timeline 单测/E2E |
+| 时间轴缩放、日期导航、详情选择 | `features/timeline/components/day-timeline.tsx` | `hooks/use-continuous-day-scroll.ts`、`features/timeline/components/timeline-detail-panel.tsx` |
+| 首页搜索与排序 | `lib/search-index.ts`、`lib/search-results.ts` | `features/search/components/search-panel.tsx`、相关单测；`features/workspace/workspace-page.tsx` 只保留 useMemo 组装 |
+| 日历 | `features/calendar/calendar-page.tsx` | Event/Todo 双向关联、日历 E2E |
+| 备忘录与富文本 | `features/memo/memo-page.tsx`、`lib/memo.ts` | `components/memo-*.tsx`、memo 测试 |
 | 改样式 | `app/globals.css`（只看 import 顺序） | 下面的 CSS 模块归属表、截图对比 |
 
 ## CSS 所有权与版本隔离
@@ -61,3 +62,26 @@ lib/storage.ts → storage-local / storage-gist / storage-migrate
 - 对 UI 至少测：空数据、同刻密集、跨日、窄屏、切换视图；保留旧版时分别测试新旧两条路径。
 - 记录修改文件、测试输出及尚未解决的风险。未通过测试不要写“已完成”；未经确认不要写“已上线”。
 
+
+## Architecture V2 (2026-11-28)
+
+- app/layout.tsx mounts components/app-data-provider.tsx exactly once around routes.
+- hooks/use-app-data.ts: useAppDataState owns the live snapshots; useAppData consumes context.
+  Client-side navigation preserves data, the 3-second sync timer and separate undo histories.
+  Browser reloads still initialize from the existing LocalStorage format.
+- features/ledger/hooks/use-ledger-editor.ts: shared task/record editor controller for calendar and workspace.
+- hooks/use-data-panels.ts: shared settings/import/export callbacks and panel state.
+- features/workspace/hooks/use-workspace-view.ts: memoized filtering, trees, search and linked titles.
+- tests/shared-state.spec.ts: cross-route state and undo regression tests.
+- The architecture check restricts useAppDataState to the root provider.
+- V3 remains responsible for in-flight sync races, conflict resolution and storage adapters.
+
+## Architecture V3
+
+Use AppDataProvider as the sole state owner. Use sync-model for pure merge, tombstone,
+rebase and undo rules; sync-coordinator for queued remote orchestration; storage-sync-local
+and storage-gist as repositories. Do not call GitHub transport from feature components.
+SettingsPanel uses the same syncNow/loadCloudSnapshot commands as automatic sync.
+Never write after a failed or invalid remote read. Do not test with the user's real Gist.
+The optional cloud sync metadata is additive to version 3; update all clients.
+See docs/ARCHITECTURE.md, V3, for limitations and migration rules.
