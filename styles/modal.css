@@ -490,6 +490,19 @@
   gap: 12px;
 }
 
+.settings-pat-fallback {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.settings-pat-fallback summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
 .settings-message {
   margin-bottom: 16px;
   padding: 10px 14px;

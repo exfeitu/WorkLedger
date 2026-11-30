@@ -50,6 +50,8 @@ jobs:
         run: npm run build
         env:
           SITE_BASE_PATH: ${{ github.event.repository.name == 'LittleJobHelper' && '/LittleJobHelper' || '/WorkLedger' }}
+          NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID }}
+          NEXT_PUBLIC_GITHUB_OAUTH_EXCHANGE_URL: ${{ vars.NEXT_PUBLIC_GITHUB_OAUTH_EXCHANGE_URL }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
