@@ -55,4 +55,4 @@ export {
   reportSyncFailure,
   mergeItems,
 } from "@/lib/storage-gist";
-export type { GistSettings, SyncStatus } from "@/lib/storage-gist";
+export type { GistAuthType, GistSettings, InitCloudSyncOptions, SyncStatus } from "@/lib/storage-gist";

@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { loadSettings, syncCloudSnapshot, readCloudSnapshot, getSyncStatus, getSyncError, getLastSyncAt, onSyncChange, reportSyncFailure } from "@/lib/storage";
+import { loadSettings, initCloudSync, syncCloudSnapshot, readCloudSnapshot, getSyncStatus, getSyncError, getLastSyncAt, onSyncChange, reportSyncFailure } from "@/lib/storage";
+import { consumeGitHubOAuthCallback } from "@/lib/github-oauth";
 import { removeTagFromLedger } from "@/lib/ledger-operations";
 import { localLedgerRepository } from "@/lib/storage-sync-local";
 import { applyLocalChange, emptyMetadata, rebaseSync, sameValue, undoItems, type LedgerData, type SyncSnapshot } from "@/lib/sync-model";
@@ -41,6 +42,7 @@ export function useAppDataState():AppData {
   const queue=useRef(new SerialSyncQueue());
   const initialized=useRef(false);
   const backgroundPending=useRef(false);
+  const oauthHandled=useRef(false);
 
   const publish=useCallback((next:SyncSnapshot,local:boolean)=>{
     if (sameValue(live.current,next)) return;
@@ -148,6 +150,25 @@ export function useAppDataState():AppData {
     const timer=setTimeout(()=>{void syncNow().catch(()=>{});},3000);
     return ()=>clearTimeout(timer);
   },[revision,isInitialized,cloudEnabled,isOnline,syncNow]);
+  useEffect(()=>{
+    if(!isInitialized||oauthHandled.current)return;
+    oauthHandled.current=true;
+    void (async()=>{
+      const callback=await consumeGitHubOAuthCallback();
+      if(callback.status==="none")return;
+      if(callback.status==="error"){
+        reportSyncFailure(new Error(callback.message));
+        return;
+      }
+      try{
+        await initCloudSync(callback.token,{authType:"oauth"});
+        refreshCloudStatus();
+        await syncNow();
+      }catch(error){
+        reportSyncFailure(error);
+      }
+    })();
+  },[isInitialized,refreshCloudStatus,syncNow]);
   useEffect(()=>{
     if(!isInitialized||!cloudEnabled||!isOnline)return;
     const onFocus=scheduleBackground;

@@ -13,9 +13,13 @@ const GIST_API_BASE = "https://api.github.com";
 // 云同步配置类型
 // ============================================================
 
+export type GistAuthType = "pat" | "oauth";
+
 export type GistSettings = {
   token: string;
   gistId: string;
+  authType?: GistAuthType;
+  githubLogin?: string;
 };
 
 export type SyncStatus = "idle" | "syncing" | "success" | "error";
@@ -203,9 +207,16 @@ export function createGistRepository(settings:GistSettings):RemoteLedgerReposito
   };
 }
 
-export async function initCloudSync(token:string):Promise<GistSettings> {
+export type InitCloudSyncOptions = {
+  authType?: GistAuthType;
+  githubLogin?: string;
+};
+
+export async function initCloudSync(token:string, options:InitCloudSyncOptions = {}):Promise<GistSettings> {
   const response = await timedFetch(GIST_API_BASE + "/user",{headers:gistHeaders(token)});
   if (!response.ok) throw new Error("GitHub authentication failed: " + response.status);
+  const user = await response.json().catch(() => null) as { login?: unknown } | null;
+  const githubLogin = typeof user?.login === "string" && user.login ? user.login : options.githubLogin;
   let gistId = await findExistingGist(token);
   if (!gistId) {
     const created = await timedFetch(GIST_API_BASE + "/gists",{
@@ -216,7 +227,12 @@ export async function initCloudSync(token:string):Promise<GistSettings> {
     gistId = (await created.json()).id;
     if (!gistId) throw new Error("Gist creation returned no ID");
   }
-  const settings = {token,gistId};
+  const settings:GistSettings = {
+    token,
+    gistId,
+    authType: options.authType ?? "pat",
+    ...(githubLogin ? { githubLogin } : {}),
+  };
   saveSettings(settings);
   setSyncStatus("idle");
   return settings;
