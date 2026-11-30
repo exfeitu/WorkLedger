@@ -50,9 +50,9 @@ export {
   getLastSyncAt,
   onSyncChange,
   initCloudSync,
-  pushToCloud,
-  pullAndMerge,
-  pullFromCloud,
+  syncCloudSnapshot,
+  readCloudSnapshot,
+  reportSyncFailure,
   mergeItems,
 } from "@/lib/storage-gist";
 export type { GistSettings, SyncStatus } from "@/lib/storage-gist";

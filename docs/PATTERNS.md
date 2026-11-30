@@ -51,7 +51,7 @@
 1. 先在 `lib/ledger-operations.ts` 里实现纯数据操作（入参：旧快照 + 操作参数；出参：新 events/todos 快照），补 `lib/__tests__/ledger-operations.test.ts`。
 2. 所有 Event/Todo 变更必须保证 `linkedTodoIds` ↔ `linkedEventIds` 对称；`syncLinkedItems()` 会合并两端引用，**解绑须同时清除两侧**。
 3. 首页调用纯业务操作后执行 `setData(next)`；不要把存储副作用、弹窗开关或时间戳生成塞进纯函数。
-4. 日历页还有独立页面级修改路径；调整关联规则时必须同步检查 `app/calendar/page.tsx` 并补回归测试。
+4. 日历页还有独立页面级修改路径；调整关联规则时必须同步检查 `features/calendar/calendar-page.tsx` 并补回归测试。
 
 ---
 

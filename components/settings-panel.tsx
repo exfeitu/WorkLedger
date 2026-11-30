@@ -3,44 +3,23 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   clearSettings,
-  getLastSyncAt,
-  getSyncError,
-  getSyncStatus,
   initCloudSync,
   loadSettings,
-  onSyncChange,
-  pullFromCloud,
-  pushToCloud,
   type GistSettings,
 } from "@/lib/storage";
-import type { EventItem, MemoItem, TodoItem } from "@/types";
+import { useAppData } from "@/hooks/use-app-data";
 
-type Props = {
-  events: EventItem[];
-  todos: TodoItem[];
-  customTags?: string[];
-  memos?: MemoItem[];
-  onDataLoaded: (events: EventItem[], todos: TodoItem[], customTags: string[], memos: MemoItem[]) => void;
-  onClose: () => void;
-};
+type Props = { onClose: () => void };
 
-export function SettingsPanel({ events, todos, customTags = [], memos = [], onDataLoaded, onClose }: Props) {
+export function SettingsPanel({ onClose }: Props) {
+  const { syncNow, loadCloudSnapshot, refreshCloudStatus, syncStatus, syncError, lastSyncAt } = useAppData();
   const [token, setToken] = useState("");
   const [configured, setConfigured] = useState(false);
-  const [syncStatus, setSyncStatus] = useState(getSyncStatus());
-  const [syncError, setSyncError] = useState(getSyncError());
-  const [lastSyncAt, setLastSyncAt] = useState(getLastSyncAt());
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   // 监听外部同步状态变化
-  useEffect(() => {
-    return onSyncChange(() => {
-      setSyncStatus(getSyncStatus());
-      setSyncError(getSyncError());
-      setLastSyncAt(getLastSyncAt());
-    });
-  }, []);
+
 
   // 初始化：检查是否已配置
   useEffect(() => {
@@ -63,6 +42,8 @@ export function SettingsPanel({ events, todos, customTags = [], memos = [], onDa
     try {
       await initCloudSync(token.trim());
       setConfigured(true);
+      refreshCloudStatus();
+      await syncNow();
       setMessage("✅ 云同步已连接！以后每次修改数据都会自动同步到云端。");
     } catch (error) {
       setMessage(
@@ -71,14 +52,14 @@ export function SettingsPanel({ events, todos, customTags = [], memos = [], onDa
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, refreshCloudStatus, syncNow]);
 
   const handleSyncNow = useCallback(async () => {
     setLoading(true);
     setMessage(null);
 
     try {
-      await pushToCloud(events, todos, customTags, memos);
+      await syncNow();
       setMessage("✅ 数据已同步到云端");
     } catch (error) {
       setMessage(
@@ -87,7 +68,7 @@ export function SettingsPanel({ events, todos, customTags = [], memos = [], onDa
     } finally {
       setLoading(false);
     }
-  }, [events, todos, customTags, memos]);
+  }, [syncNow]);
 
   const handleLoadFromCloud = useCallback(async () => {
     if (
@@ -102,9 +83,8 @@ export function SettingsPanel({ events, todos, customTags = [], memos = [], onDa
     setMessage(null);
 
     try {
-      const data = await pullFromCloud();
+      const data = await loadCloudSnapshot();
       if (data) {
-        onDataLoaded(data.events, data.todos, customTags, data.memos ?? []);
         setMessage(
           `✅ 已从云端加载：${data.events.length} 条工作记录，${data.todos.length} 个待办任务，${(data.memos ?? []).length} 条备忘录`,
         );
@@ -116,16 +96,17 @@ export function SettingsPanel({ events, todos, customTags = [], memos = [], onDa
     } finally {
       setLoading(false);
     }
-  }, [onDataLoaded, customTags]);
+  }, [loadCloudSnapshot]);
 
   const handleDisconnect = useCallback(() => {
     if (confirm("断开云同步将移除本地保存的 Token，云端数据不受影响。确定断开？")) {
       clearSettings();
+      refreshCloudStatus();
       setConfigured(false);
       setToken("");
       setMessage("云同步已断开。如需重新连接，请再次输入 Token。");
     }
-  }, []);
+  }, [refreshCloudStatus]);
 
   const statusLabel = (): string => {
     switch (syncStatus) {

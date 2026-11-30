@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { MemoItem } from "@/types";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { memoProgress } from "@/lib/memo";
-import { sanitizeRichHtml } from "@/components/rich-text-editor";
+import { sanitizeRichHtml } from "@/features/memo/components/rich-text-editor";
 
 type MemoDetailPanelProps = {
   memo: MemoItem;

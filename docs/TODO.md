@@ -96,3 +96,13 @@
 4. **月视图日历**：当前日历页为"按天"视图，可扩展月视图导航。
 5. **service worker / PWA**：离线缓存与安装体验。
 6. **撤销策略细化**：区分用户操作与云端合并，避免误撤销。
+
+## Architecture roadmap (2026-11-28)
+
+- V1: feature grouping, thin routes, shared ledger commands, memo commands, persistence/undo hooks: implemented.
+- V2: root state provider, shared editor and data-panel controllers, workspace selectors: implemented; 111 unit tests and two focused cross-route browser tests pass.
+- V3: sync concurrency, deletion metadata, conflict rebase/undo, strict local and Gist repositories: implemented; see Architecture V3 validation and limitations.
+- V4: timeline component decomposition, rendering performance, legacy timeline E2E fixture/expectation review: pending.
+- V5: extension points for long-running projects and AI assistance: pending.
+
+Full timeline browser regression has outstanding failures; do not treat V2 focused tests as a full release gate.

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { AppDataProvider } from "@/components/app-data-provider";
 
 export const metadata: Metadata = {
   title: "工作台账 - 工作记录与待办管理工具",
@@ -34,7 +35,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body>
-        <ErrorBoundary>{children}</ErrorBoundary>
+        <ErrorBoundary><AppDataProvider>{children}</AppDataProvider></ErrorBoundary>
       </body>
     </html>
   );

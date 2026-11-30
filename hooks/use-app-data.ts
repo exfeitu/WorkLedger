@@ -1,270 +1,167 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  loadAndMigrateFromStorage,
-  saveEventsToStorage,
-  saveTodosToStorage,
-  saveMemosToStorage,
-  loadMemosFromStorage,
-  pushToCloud,
-  pullAndMerge,
-  loadSettings,
-  loadCustomTags,
-  addCustomTag as addTag,
-  removeCustomTag,
-  saveCustomTags,
-  getSyncStatus,
-  getSyncError,
-  getLastSyncAt,
-  onSyncChange,
-} from "@/lib/storage";
-import { syncLinkedItems } from "@/lib/utils";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { loadSettings, syncCloudSnapshot, readCloudSnapshot, getSyncStatus, getSyncError, getLastSyncAt, onSyncChange, reportSyncFailure } from "@/lib/storage";
 import { removeTagFromLedger } from "@/lib/ledger-operations";
+import { localLedgerRepository } from "@/lib/storage-sync-local";
+import { applyLocalChange, emptyMetadata, rebaseSync, sameValue, undoItems, type LedgerData, type SyncSnapshot } from "@/lib/sync-model";
+import { SerialSyncQueue } from "@/lib/sync-coordinator";
 import type { MemoItem } from "@/types";
 
-type SyncedData = ReturnType<typeof syncLinkedItems>;
-
-export type AppData = SyncedData & {
-  memos: MemoItem[];
-  customTags: string[];
-  isInitialized: boolean;
-  cloudEnabled: boolean;
-  isOnline: boolean;
-  syncStatus: "idle" | "syncing" | "success" | "error";
-  syncError: string | null;
-  lastSyncAt: string | null;
-  canUndo: boolean;
-  canUndoMemos: boolean;
-  addCustomTag: (tag: string) => void;
-  deleteCustomTag: (tag: string) => boolean;
-  setCustomTags: (tags: string[]) => void;
-  setData: (data: SyncedData) => void;
-  setMemos: (memos: MemoItem[]) => void;
-  undo: () => void;
-  undoMemos: () => void;
-  refreshCloudStatus: () => void;
+type SyncedData = Pick<LedgerData,"events"|"todos">;
+export type AppData = LedgerData & {
+  isInitialized:boolean; cloudEnabled:boolean; isOnline:boolean;
+  syncStatus:"idle"|"syncing"|"success"|"error"; syncError:string|null; lastSyncAt:string|null;
+  canUndo:boolean; canUndoMemos:boolean;
+  addCustomTag:(tag:string)=>void; deleteCustomTag:(tag:string)=>boolean; setCustomTags:(tags:string[])=>void;
+  setData:(data:SyncedData)=>void; setMemos:(memos:MemoItem[])=>void;
+  replaceData:(data:LedgerData)=>void;
+  undo:()=>void; undoMemos:()=>void; refreshCloudStatus:()=>void;
+  syncNow:()=>Promise<void>; loadCloudSnapshot:()=>Promise<LedgerData>;
 };
+type History = {before:SyncSnapshot;after:SyncSnapshot};
+const blank = ():SyncSnapshot=>({events:[],todos:[],memos:[],customTags:[],sync:emptyMetadata()});
+const now=()=>new Date().toISOString();
+const maxHistory=20;
 
-const MAX_UNDO_STEPS = 20;
+export function useAppDataState():AppData {
+  const [snapshot,setSnapshot]=useState(blank);
+  const live=useRef(snapshot);
+  const [revision,setRevision]=useState(0);
+  const [isInitialized,setIsInitialized]=useState(false);
+  const [cloudEnabled,setCloudEnabled]=useState(false);
+  const [isOnline,setIsOnline]=useState(true);
+  const [syncStatus,setStatus]=useState(getSyncStatus);
+  const [syncError,setError]=useState(getSyncError);
+  const [lastSyncAt,setLastSync]=useState(getLastSyncAt);
+  const [canUndo,setCanUndo]=useState(false);
+  const [canUndoMemos,setCanUndoMemos]=useState(false);
+  const ledgerHistory=useRef<History[]>([]);
+  const memoHistory=useRef<History[]>([]);
+  const queue=useRef(new SerialSyncQueue());
+  const initialized=useRef(false);
+  const backgroundPending=useRef(false);
 
-/**
- * 封装页面共享的数据加载、持久化、云同步逻辑。
- * page.tsx 和 calendar/page.tsx 共用此 hook，避免重复代码。
- */
-export function useAppData(): AppData {
-  const [isInitialized, setIsInitialized] = useState(false);
-  const [{ events, todos }, setData] = useState(() => {
-    const stored = loadAndMigrateFromStorage();
-    if (stored.events.length > 0 || stored.todos.length > 0) {
-      return syncLinkedItems(stored.events, stored.todos);
+  const publish=useCallback((next:SyncSnapshot,local:boolean)=>{
+    if (sameValue(live.current,next)) return;
+    try { localLedgerRepository.save(next); } catch(error) {
+      reportSyncFailure(error);
+      if (local) window.alert("本地存储写入失败，本次修改未保存。请先导出备份并检查浏览器存储。");
+      throw error;
     }
-    return { events: [], todos: [] };
-  });
-
-  const [customTags, setTagsState] = useState<string[]>(() => loadCustomTags());
-  const [memos, setMemosState] = useState<MemoItem[]>(() => loadMemosFromStorage() ?? []);
-  // 初始值 false 避免 SSR hydration 不一致（localStorage 仅在浏览器可用）
-  const [cloudEnabled, setCloudEnabled] = useState(false);
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== "undefined" ? navigator.onLine : true,
-  );
-
-  // 云同步状态（同步指标、设置面板共享）
-  const [syncStatus, setSyncStatus] = useState(getSyncStatus());
-  const [syncError, setSyncError] = useState(getSyncError());
-  const [lastSyncAt, setLastSyncAt] = useState(getLastSyncAt());
-
-  // 撤销历史栈
-  const historyRef = useRef<Array<{ events: typeof events; todos: typeof todos }>>([]);
-  const [canUndo, setCanUndo] = useState(false);
-
-  // 备忘录独立撤销栈（与 events/todos 分离，避免改动既有 setData 签名）
-  const memosHistoryRef = useRef<Array<MemoItem[]>>([]);
-  const [canUndoMemos, setCanUndoMemos] = useState(false);
-
-  // 初始化：标记就绪 + 读取云同步状态 + 自动从云端拉取（合并为单个 effect 减少 commit）
-  useEffect(() => {
-    setIsInitialized(true);
-    const cloudReady = loadSettings() !== null;
-    setCloudEnabled(cloudReady);
-
-    if (cloudReady) {
-      pullAndMerge(events, todos, customTags, memos).then((result) => {
-        if (!result) return;
-        if (result.customTags.length > customTags.length) {
-          setTagsState(result.customTags);
-        }
-        if (result.mergedFromRemote) {
-          const synced = syncLinkedItems(result.events, result.todos);
-          setData(synced);
-          saveEventsToStorage(synced.events);
-          saveTodosToStorage(synced.todos);
-          // 备忘录用普通 setter 落库（不压撤销栈，与 init 合并一致）
-          setMemosState(result.memos);
-          saveMemosToStorage(result.memos);
-        }
-      });
+    live.current=next;
+    setSnapshot(next);
+    if (local) setRevision(r=>r+1);
+  },[]);
+  useEffect(()=>{
+    if (!initialized.current) {
+      const stored=localLedgerRepository.load();
+      live.current=stored; setSnapshot(stored);
+      initialized.current=true;
+      setIsInitialized(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 监听云同步状态变化（由 storage.ts 的 onSyncChange 广播）
-  useEffect(() => {
-    return onSyncChange(() => {
-      setSyncStatus(getSyncStatus());
-      setSyncError(getSyncError());
-      setLastSyncAt(getLastSyncAt());
+    setCloudEnabled(loadSettings()!==null);
+    setIsOnline(navigator.onLine);
+    const stop=onSyncChange(()=>{
+      setStatus(getSyncStatus());setError(getSyncError());setLastSync(getLastSyncAt());
+      setCloudEnabled(loadSettings()!==null);
     });
-  }, []);
+    const online=()=>setIsOnline(true);
+    const offline=()=>setIsOnline(false);
+    window.addEventListener("online",online);window.addEventListener("offline",offline);
+    return ()=>{stop();window.removeEventListener("online",online);window.removeEventListener("offline",offline);};
+  },[]);
 
-  // 在线/离线监听
-  useEffect(() => {
-    const goOnline = () => setIsOnline(true);
-    const goOffline = () => setIsOnline(false);
-    window.addEventListener("online", goOnline);
-    window.addEventListener("offline", goOffline);
-    return () => {
-      window.removeEventListener("online", goOnline);
-      window.removeEventListener("offline", goOffline);
-    };
-  }, []);
-
-  // 数据变更 → 自动存 LocalStorage
-  useEffect(() => {
-    if (isInitialized) {
-      saveEventsToStorage(events);
-      saveTodosToStorage(todos);
+  const commit=useCallback((data:Partial<LedgerData>,history:"ledger"|"memo"|"both"|"none")=>{
+    const before=live.current;
+    const after=applyLocalChange(before,{...before,...data},now());
+    if (sameValue(before,after)) return;
+    publish(after,true);
+    if (history==="ledger"||history==="both") {
+      ledgerHistory.current=[...ledgerHistory.current.slice(-(maxHistory-1)),{before,after}];setCanUndo(true);
     }
-  }, [events, todos, isInitialized]);
-
-  // 标签变更 → 自动存 LocalStorage
-  useEffect(() => {
-    if (isInitialized) {
-      saveCustomTags(customTags);
+    if (history==="memo"||history==="both") {
+      memoHistory.current=[...memoHistory.current.slice(-(maxHistory-1)),{before,after}];setCanUndoMemos(true);
     }
-  }, [customTags, isInitialized]);
+  },[publish]);
+  const setData=useCallback((data:SyncedData)=>commit(data,"ledger"),[commit]);
+  const setMemos=useCallback((memos:MemoItem[])=>commit({memos},"memo"),[commit]);
+  const setCustomTags=useCallback((tags:string[])=>commit({customTags:[...new Set(tags.filter(Boolean))]},"none"),[commit]);
+  const replaceData=useCallback((data:LedgerData)=>commit(data,"both"),[commit]);
+  const addCustomTag=useCallback((tag:string)=>{
+    const value=tag.trim(); if(value&&!live.current.customTags.includes(value)) commit({customTags:[...live.current.customTags,value]},"none");
+  },[commit]);
+  const deleteCustomTag=useCallback((tag:string)=>{
+    const current=live.current;
+    const references=[...current.events,...current.todos,...current.memos].filter(item=>item.tags.includes(tag)).map(item=>item.title);
+    if(!window.confirm("删除标签“"+tag+"”？\n"+references.join("\n")+"\n确认后保留关联条目，仅移除该标签。")) return false;
+    const next=removeTagFromLedger(current,tag,now());
+    commit({...next,customTags:current.customTags.filter(t=>t!==tag)},"none");return true;
+  },[commit]);
+  const undo=useCallback(()=>{
+    const entry=ledgerHistory.current.at(-1);if(!entry)return;
+    const current=live.current;
+    commit({
+      events:undoItems(current.events,entry.before.events,entry.after.events,current.sync.deleted.events,entry.after.sync.deleted.events),
+      todos:undoItems(current.todos,entry.before.todos,entry.after.todos,current.sync.deleted.todos,entry.after.sync.deleted.todos),
+    },"none");
+    ledgerHistory.current.pop();setCanUndo(ledgerHistory.current.length>0);
+  },[commit]);
+  const undoMemos=useCallback(()=>{
+    const entry=memoHistory.current.at(-1);if(!entry)return;
+    const current=live.current;
+    commit({memos:undoItems(current.memos,entry.before.memos,entry.after.memos,current.sync.deleted.memos,entry.after.sync.deleted.memos)},"none");
+    memoHistory.current.pop();setCanUndoMemos(memoHistory.current.length>0);
+  },[commit]);
+  const refreshCloudStatus=useCallback(()=>setCloudEnabled(loadSettings()!==null),[]);
+  const syncNow=useCallback(()=>queue.current.run(async()=>{
+    const settings=loadSettings();
+    if(!settings)throw new Error("Cloud sync is not configured");
+    if(!initialized.current||!navigator.onLine)throw new Error("Offline or not initialized");
+    const base=live.current;
+    const result=await syncCloudSnapshot(settings,base);
+    const current=live.current;
+    const next=rebaseSync(base,current,result,now());
+    publish(next,false);
+    // If edits occurred during the request, they may need an additional push.
+    if (!sameValue(next,result)) setRevision(r=>r+1);
+  }),[publish]);
+  const loadCloudSnapshot=useCallback(()=>{
+    const requested=live.current;
+    return queue.current.run(async()=>{
+      const settings=loadSettings();if(!settings)throw new Error("Cloud sync is not configured");
+      if(live.current!==requested)throw new Error("Local data changed; confirm loading again");
+      const data=await readCloudSnapshot(settings);
+      if(live.current!==requested)throw new Error("Local data changed; confirm loading again");
+      publish(data,false);
+      ledgerHistory.current=[];memoHistory.current=[];setCanUndo(false);setCanUndoMemos(false);
+      return data;
+    });
+  },[publish]);
+  const scheduleBackground=useCallback(()=>{
+    if(backgroundPending.current)return;
+    backgroundPending.current=true;
+    void syncNow().catch(()=>{}).finally(()=>{backgroundPending.current=false;});
+  },[syncNow]);
+  useEffect(()=>{
+    if(!isInitialized||!cloudEnabled||!isOnline)return;
+    const timer=setTimeout(()=>{void syncNow().catch(()=>{});},3000);
+    return ()=>clearTimeout(timer);
+  },[revision,isInitialized,cloudEnabled,isOnline,syncNow]);
+  useEffect(()=>{
+    if(!isInitialized||!cloudEnabled||!isOnline)return;
+    const onFocus=scheduleBackground;
+    window.addEventListener("focus",onFocus);
+    const timer=setInterval(onFocus,60000);
+    return ()=>{window.removeEventListener("focus",onFocus);clearInterval(timer);};
+  },[isInitialized,cloudEnabled,isOnline,scheduleBackground]);
 
-  // 备忘录变更 → 自动存 LocalStorage
-  useEffect(() => {
-    if (isInitialized) {
-      saveMemosToStorage(memos);
-    }
-  }, [memos, isInitialized]);
-
-  // 云同步自动推送（3 秒防抖；离线时跳过）
-  useEffect(() => {
-    if (!isInitialized || !isOnline) return;
-
-    const settings = loadSettings();
-    if (!settings) return;
-
-    const timer = setTimeout(async () => {
-      const result = await pushToCloud(events, todos, customTags, memos);
-      if (result.customTags.length > customTags.length) {
-        setTagsState(result.customTags);
-      }
-      if (result.mergedFromRemote) {
-        // 远端合并出的更新直接回写本地状态，否则云端已最新、界面要刷新才同步。
-        // 用无历史 setter：云端合并不是用户操作，不该进 Ctrl+Z 撤销栈。
-        setData(syncLinkedItems(result.events, result.todos));
-        setMemosState(result.memos);
-      }
-    }, 3000);
-
-    return () => clearTimeout(timer);
-  }, [events, todos, memos, customTags, isInitialized, isOnline]);
-
-  const addCustomTag = useCallback(
-    (tag: string) => setTagsState(addTag(tag)),
-    [],
-  );
-
-  const deleteCustomTag = useCallback(
-    (tag: string) => {
-      const references = [
-        ...events.filter(item => item.tags.includes(tag)).map(item => `工作记录：${item.title}`),
-        ...todos.filter(item => item.tags.includes(tag)).map(item => `待办：${item.title}`),
-        ...memos.filter(item => item.tags.includes(tag)).map(item => `备忘录：${item.title}`),
-      ];
-      if (!window.confirm(`删除标签“${tag}”？\n${references.length ? `以下 ${references.length} 项关联了此标签：\n${references.join("\n")}` : "没有已保存的关联条目。"}\n\n确认后从以上条目中移除该标签，保留条目及其他标签。`)) return false;
-      const next = removeTagFromLedger({ events, todos, memos }, tag, new Date().toISOString());
-      setData({ events: next.events, todos: next.todos });
-      setMemosState(next.memos);
-      setTagsState(removeCustomTag(tag));
-      return true;
-    },
-    [events, todos, memos],
-  );
-
-  const setCustomTags = useCallback((tags: string[]) => {
-    setTagsState(Array.from(new Set(tags.filter(Boolean))));
-  }, []);
-
-  const refreshCloudStatus = useCallback(() => {
-    setCloudEnabled(loadSettings() !== null);
-  }, []);
-
-  // 带撤销历史的 setData：每次修改前快照当前数据入栈
-  const setDataWithHistory = useCallback(
-    (next: SyncedData) => {
-      historyRef.current = [
-        ...historyRef.current.slice(-(MAX_UNDO_STEPS - 1)),
-        { events, todos },
-      ];
-      setCanUndo(true);
-      setData(next);
-    },
-    [events, todos],
-  );
-
-  const undo = useCallback(() => {
-    const prev = historyRef.current.pop();
-    if (!prev) return;
-    setData(prev);
-    setCanUndo(historyRef.current.length > 0);
-  }, []);
-
-  // 带撤销历史的 setMemos：每次修改前快照当前数据入栈
-  const setMemosWithHistory = useCallback(
-    (next: MemoItem[]) => {
-      memosHistoryRef.current = [
-        ...memosHistoryRef.current.slice(-(MAX_UNDO_STEPS - 1)),
-        memos,
-      ];
-      setCanUndoMemos(true);
-      setMemosState(next);
-    },
-    [memos],
-  );
-
-  const undoMemos = useCallback(() => {
-    const prev = memosHistoryRef.current.pop();
-    if (!prev) return;
-    setMemosState(prev);
-    setCanUndoMemos(memosHistoryRef.current.length > 0);
-  }, []);
-
-  return {
-    events,
-    todos,
-    memos,
-    customTags,
-    isInitialized,
-    cloudEnabled,
-    isOnline,
-    syncStatus,
-    syncError,
-    lastSyncAt,
-    canUndo,
-    canUndoMemos,
-    addCustomTag,
-    deleteCustomTag,
-    setCustomTags,
-    setData: setDataWithHistory,
-    setMemos: setMemosWithHistory,
-    undo,
-    undoMemos,
-    refreshCloudStatus,
-  };
+  return {...snapshot,isInitialized,cloudEnabled,isOnline,syncStatus,syncError,lastSyncAt,canUndo,canUndoMemos,
+    setData,setMemos,setCustomTags,replaceData,addCustomTag,deleteCustomTag,undo,undoMemos,refreshCloudStatus,syncNow,loadCloudSnapshot};
+}
+export const AppDataContext=createContext<AppData|null>(null);
+export function useAppData():AppData {
+  const context=useContext(AppDataContext);
+  if(!context)throw new Error("useAppData must be used within AppDataProvider");
+  return context;
 }
