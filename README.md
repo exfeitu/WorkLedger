@@ -48,7 +48,7 @@ npm run test:e2e     # Playwright E2E（首次需安装 Chromium）
 
 - 主源码仓库：`exfeitu/WorkLedger`，本地开发路径为 `/WorkLedger`。
 - GitHub Pages：`https://exfeitu.github.io/WorkLedger/`（push `master` 自动构建部署）。
-- Vercel：统一部署 `WorkLedger` 仓库，站点根路径 `/`，并提供 `/api/github-oauth` 用于 GitHub OAuth 登录换取 Token（详见 `docs/GITHUB-OAUTH.md`）。
+- Vercel：统一部署 `WorkLedger` 仓库，线上域名 `https://workledger-web.vercel.app/`（站点根路径 `/`），并提供 `/api/github-oauth` 用于 GitHub OAuth 登录换取 Token（详见 `docs/GITHUB-OAUTH.md`）。
 - 构建路径由 `SITE_BASE_PATH` 显式指定；未指定时 Vercel 使用根路径，其他环境使用 `/WorkLedger`。保留 `output: 'export'`，Vercel 构建命令为 `npm run build`，输出目录为 `out`。
 
 ## 键盘快捷键
