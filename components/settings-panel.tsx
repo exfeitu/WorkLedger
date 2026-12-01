@@ -12,6 +12,14 @@ import { useAppData } from "@/hooks/use-app-data";
 
 type Props = { onClose: () => void };
 
+function GitHubIcon() {
+  return (
+    <svg className="settings-oauth-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    </svg>
+  );
+}
+
 export function SettingsPanel({ onClose }: Props) {
   const { syncNow, loadCloudSnapshot, refreshCloudStatus, syncStatus, syncError, lastSyncAt } = useAppData();
   const [token, setToken] = useState("");
@@ -152,7 +160,7 @@ export function SettingsPanel({ onClose }: Props) {
   const patInputBlock = (
     <>
       <p className="settings-hint">
-        需要一个具有 <code>gist</code> 权限的 Token。
+        需要一个具有 <code>gist</code> 权限的 Token（适用于无法访问 Vercel 的网络环境）。
         <br />
         <a
           href="https://github.com/settings/tokens?type=beta"
@@ -218,22 +226,26 @@ export function SettingsPanel({ onClose }: Props) {
           <div className="settings-section">
             {oauthAvailable ? (
               <>
-                <label className="settings-label">GitHub 账号登录</label>
-                <p className="settings-hint">
-                  授权工作台账访问你的私有 Gist，自动匹配同一账号下原有的工作记录，无需手动复制 Token。
-                </p>
-                <div className="settings-actions-row">
+                <label className="settings-label">通过 GitHub 授权连接 Gist</label>
+                <div className="settings-oauth-box">
                   <button
-                    className="primary-button"
+                    className="settings-oauth-btn"
                     type="button"
                     onClick={handleOAuthLogin}
                     disabled={loading}
                   >
-                    使用 GitHub 登录并同步
+                    <GitHubIcon />
+                    <span>使用 GitHub 登录</span>
                   </button>
                 </div>
+                <p className="settings-hint">
+                  授权后自动匹配同一账号下原有的私有 Gist，继续同步历史工作记录，无需手动复制 Token。
+                </p>
+                <p className="settings-notice">
+                  <strong>隐私说明：</strong>GitHub 的 Secret Gist 仅保存在你自己的账号下且不公开列出，但知道 Gist 链接的人可读取其中内容，请勿在记录中保存密码等敏感信息。
+                </p>
                 <details className="settings-pat-fallback">
-                  <summary>或使用 Personal Access Token 手动连接（兼容旧方式）</summary>
+                  <summary>旧版 Token 连接方式（兼容过渡 / 无法访问 Vercel 时使用）</summary>
                   {patInputBlock}
                 </details>
               </>
@@ -252,36 +264,39 @@ export function SettingsPanel({ onClose }: Props) {
           </div>
         ) : (
           <div className="settings-section">
-            <label className="settings-label">
-              {authType === "oauth" ? "已通过 GitHub 登录连接" : "已配置 Token"}
-              {githubLogin ? `（@${githubLogin}）` : ""}
-            </label>
-            <div className="settings-token-row">
-              <input
-                className="settings-token-input"
-                type="text"
-                value={maskToken(token)}
-                disabled
-              />
-              {oauthAvailable && authType !== "oauth" && (
+            <label className="settings-label">已连接 GitHub Gist</label>
+            <div className="settings-account-card">
+              <div className="settings-account-meta">
+                <div className="settings-account-title">
+                  <span>{githubLogin ? `@${githubLogin}` : "已授权账号"}</span>
+                  <span className="settings-auth-badge">
+                    {authType === "oauth" ? "GitHub 登录" : "PAT Token"}
+                  </span>
+                </div>
+                <span className="settings-account-sub">凭据：{maskToken(token)}</span>
+              </div>
+              <div className="settings-account-actions">
+                {oauthAvailable && authType !== "oauth" && (
+                  <button
+                    className="settings-oauth-btn"
+                    type="button"
+                    onClick={handleOAuthLogin}
+                    disabled={loading}
+                    style={{ padding: "8px 13px", fontSize: "0.84rem" }}
+                  >
+                    <GitHubIcon />
+                    <span>换用 GitHub 登录</span>
+                  </button>
+                )}
                 <button
                   className="ghost-button"
                   type="button"
-                  onClick={handleOAuthLogin}
-                  disabled={loading}
-                  style={{ whiteSpace: "nowrap" }}
+                  onClick={handleDisconnect}
+                  style={{ color: "#dc2626", whiteSpace: "nowrap" }}
                 >
-                  换用 GitHub 登录
+                  {authType === "oauth" ? "退出 GitHub 登录" : "断开连接"}
                 </button>
-              )}
-              <button
-                className="ghost-button"
-                type="button"
-                onClick={handleDisconnect}
-                style={{ color: "#dc2626", whiteSpace: "nowrap" }}
-              >
-                断开连接
-              </button>
+              </div>
             </div>
           </div>
         )}
