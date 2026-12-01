@@ -32,6 +32,18 @@ describe("Gist transport fail-closed behavior",()=>{
     expect(decoded.todos[0].updatedAt).toBe("1970-01-01T00:00:00.000Z");
     expect(decoded.sync).toEqual(emptyMetadata());
   });
+  it("normalizes legacy v3 events missing tags, updatedAt, or with null linkedTodoIds",()=>{
+    const legacyV3=JSON.stringify({
+      version:3,
+      events:[{id:"e1",title:"old event",startTime:"2026-01-01T09:00",endTime:"2026-01-01T10:00",linkedTodoIds:null}],
+      todos:[],
+      memos:null,
+    });
+    const decoded=decodeCloudSnapshot(legacyV3);
+    expect(decoded.events[0]).toMatchObject({id:"e1",title:"old event",tags:[],updatedAt:"1970-01-01T00:00:00.000Z"});
+    expect(decoded.events[0].linkedTodoIds).toEqual([]);
+    expect(decoded.memos).toEqual([]);
+  });
   it("refuses unknown future versions",()=>{
     expect(()=>decodeCloudSnapshot(JSON.stringify({version:999,events:[],todos:[]}))).toThrow("newer client");
   });

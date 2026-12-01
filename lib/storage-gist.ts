@@ -152,8 +152,8 @@ function encode(snapshot: SyncSnapshot): string {
 export function decodeCloudSnapshot(content: string): SyncSnapshot {
   const raw = JSON.parse(content);
   if (!raw || !Array.isArray(raw.events) || !Array.isArray(raw.todos)
-    || (raw.memos !== undefined && !Array.isArray(raw.memos))
-    || (raw.customTags !== undefined && (!Array.isArray(raw.customTags) || raw.customTags.some((tag: unknown) => typeof tag !== "string")))) {
+    || (raw.memos !== undefined && raw.memos !== null && !Array.isArray(raw.memos))
+    || (raw.customTags !== undefined && raw.customTags !== null && (!Array.isArray(raw.customTags) || raw.customTags.some((tag: unknown) => typeof tag !== "string")))) {
     throw new Error("Invalid cloud ledger; refusing to overwrite");
   }
   const version = parseVersion(raw.version);
@@ -161,25 +161,40 @@ export function decodeCloudSnapshot(content: string): SyncSnapshot {
   const validate = (items: unknown[], kind: "events" | "todos" | "memos") => {
     const ids = new Set<string>();
     for (const value of items) {
-      if (!value || typeof value !== "object") throw new Error("Invalid cloud item");
+      if (!value || typeof value !== "object") throw new Error("Invalid cloud " + kind + " item");
       const item = value as Record<string, unknown>;
       if (typeof item.id !== "string" || !item.id || ids.has(item.id) || typeof item.title !== "string"
-        || !Array.isArray(item.tags) || item.tags.some(tag => typeof tag !== "string")
+        || (item.tags !== undefined && item.tags !== null && (!Array.isArray(item.tags) || item.tags.some(tag => typeof tag !== "string")))
         || (kind === "events" && (typeof item.startTime !== "string" || typeof item.endTime !== "string"))
         || (kind === "todos" && (!["pending","in_progress","completed","cancelled"].includes(String(item.status)) || !["high","medium","low"].includes(String(item.priority))))
         || (kind === "memos" && !["note","checklist"].includes(String(item.type)))
-        || (version >= 2 && (typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt))))
-        || (item.linkedTodoIds !== undefined && (!Array.isArray(item.linkedTodoIds) || item.linkedTodoIds.some(id => typeof id !== "string")))
-        || (item.linkedEventIds !== undefined && (!Array.isArray(item.linkedEventIds) || item.linkedEventIds.some(id => typeof id !== "string")))) throw new Error("Invalid cloud " + kind + " item");
+        || (item.linkedTodoIds !== undefined && item.linkedTodoIds !== null && (!Array.isArray(item.linkedTodoIds) || item.linkedTodoIds.some(id => typeof id !== "string")))
+        || (item.linkedEventIds !== undefined && item.linkedEventIds !== null && (!Array.isArray(item.linkedEventIds) || item.linkedEventIds.some(id => typeof id !== "string")))) {
+        throw new Error("Invalid cloud " + kind + " item");
+      }
       ids.add(item.id);
     }
   };
+  const normalizeItems = <T extends Record<string, unknown>>(items: unknown[]): T[] =>
+    items.map((rawItem) => {
+      const item = rawItem as Record<string, unknown>;
+      const next: Record<string, unknown> = {
+        ...item,
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        updatedAt: typeof item.updatedAt === "string" && Number.isFinite(Date.parse(item.updatedAt))
+          ? item.updatedAt
+          : "1970-01-01T00:00:00.000Z",
+      };
+      if (next.linkedTodoIds === null) delete next.linkedTodoIds;
+      if (next.linkedEventIds === null) delete next.linkedEventIds;
+      return next as T;
+    });
   validate(raw.events,"events"); validate(raw.todos,"todos"); validate(raw.memos ?? [],"memos");
-  // Old snapshots without timestamps must not become newer just because they were read.
-  const legacyStamp = <T extends {updatedAt:string}>(items:T[]) => items.map(item => ({
-    ...item, updatedAt: item.updatedAt && Number.isFinite(Date.parse(item.updatedAt)) ? item.updatedAt : "1970-01-01T00:00:00.000Z",
-  }));
-  const data = migrateData({events:legacyStamp<EventItem>(raw.events),todos:legacyStamp<TodoItem>(raw.todos),memos:legacyStamp<MemoItem>(raw.memos ?? [])},version);
+  const data = migrateData({
+    events: normalizeItems<EventItem>(raw.events),
+    todos: normalizeItems<TodoItem>(raw.todos),
+    memos: normalizeItems<MemoItem>(raw.memos ?? []),
+  },version);
   const snapshot:SyncSnapshot = {events:data.events,todos:data.todos,memos:data.memos ?? [],customTags:raw.customTags ?? [],sync:decodeMetadata(raw.sync)};
   return mergeSnapshots(snapshot,snapshot);
 }
