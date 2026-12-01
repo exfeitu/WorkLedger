@@ -342,15 +342,10 @@ button {
 
 /* ===== 新版自适应侧栏布局（保留原薄荷绿配色，遵循 adaptive-ui 规范） ===== */
 html[data-layout="sidebar"] .app-shell {
-  width: min(1240px, calc(100% - 44px));
-  margin: 0 auto;
-  padding-top: 14px;
-  }
-
-html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
-  width: min(1200px, calc(100% - 236px));
-  margin-left: 220px;
+  width: min(1160px, calc(100% - 244px));
+  margin-left: max(224px, calc((100% - 1160px) / 2));
   margin-right: auto;
+  padding-top: 14px;
 }
 
 .claude-edge-hotspot {
@@ -399,8 +394,7 @@ html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
   pointer-events: none;
 }
 
-.claude-sidebar.is-floating.is-visible,
-.claude-sidebar.is-floating:focus-within {
+.claude-sidebar.is-floating.is-visible {
   transform: translateX(0);
   opacity: 1;
   pointer-events: auto;
