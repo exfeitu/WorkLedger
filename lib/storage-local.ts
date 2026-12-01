@@ -317,6 +317,31 @@ export function saveTimelineMode(mode: TimelineMode): void {
   }
 }
 
+/**
+ * 界面布局模式：sidebar（新版可折叠侧栏 + 抽屉 + 移动端底部操作坞，默认）或 classic（旧版顶部栏）。
+ * 只是本地界面偏好，不进入 Gist 同步。
+ */
+export type LayoutMode = "sidebar" | "classic";
+const STORAGE_KEY_LAYOUT_MODE = "work-ledger-layout-mode";
+
+export function loadLayoutMode(): LayoutMode {
+  if (typeof window === "undefined") return "sidebar";
+  try {
+    return localStorage.getItem(STORAGE_KEY_LAYOUT_MODE) === "classic" ? "classic" : "sidebar";
+  } catch {
+    return "sidebar";
+  }
+}
+
+export function saveLayoutMode(mode: LayoutMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY_LAYOUT_MODE, mode);
+  } catch (error) {
+    console.error("Failed to save layout mode:", error);
+  }
+}
+
 export function clearAllStorage(): void {
   if (typeof window === "undefined") return;
 

@@ -234,7 +234,7 @@ export function SettingsPanel({ onClose }: Props) {
 
   return (
     <div
-      className="modal-overlay"
+      className="modal-overlay settings-drawer-overlay"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -242,7 +242,7 @@ export function SettingsPanel({ onClose }: Props) {
       aria-modal="true"
       aria-label="云同步设置"
     >
-      <div className="modal-panel settings-panel">
+      <div className="modal-panel settings-panel settings-drawer-panel">
         <div className="modal-header">
           <h2>☁️ 云同步设置</h2>
           <button
