@@ -3,26 +3,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadLayoutMode, saveLayoutMode, type LayoutMode } from "@/lib/storage";
 
-const STORAGE_KEY_SIDEBAR_EXPANDED = "work-ledger-sidebar-expanded";
+const STORAGE_KEY_SIDEBAR_PINNED = "work-ledger-sidebar-pinned";
 
 export function useLayoutMode() {
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("sidebar");
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
 
   useEffect(() => {
     setLayoutMode(loadLayoutMode());
     try {
-      setSidebarExpanded(localStorage.getItem(STORAGE_KEY_SIDEBAR_EXPANDED) === "true");
+      setSidebarPinned(localStorage.getItem(STORAGE_KEY_SIDEBAR_PINNED) === "true");
     } catch {
-      setSidebarExpanded(false);
+      setSidebarPinned(false);
     }
   }, []);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.dataset.layout = layoutMode;
-    document.documentElement.dataset.sidebarExpanded = String(sidebarExpanded);
-  }, [layoutMode, sidebarExpanded]);
+    document.documentElement.dataset.sidebarPinned = String(sidebarPinned);
+  }, [layoutMode, sidebarPinned]);
 
   const toggleLayoutMode = useCallback(() => {
     setLayoutMode((prev) => {
@@ -32,11 +32,11 @@ export function useLayoutMode() {
     });
   }, []);
 
-  const toggleSidebarExpanded = useCallback(() => {
-    setSidebarExpanded((prev) => {
+  const toggleSidebarPinned = useCallback(() => {
+    setSidebarPinned((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem(STORAGE_KEY_SIDEBAR_EXPANDED, String(next));
+        localStorage.setItem(STORAGE_KEY_SIDEBAR_PINNED, String(next));
       } catch {
         // ignore storage errors
       }
@@ -46,8 +46,8 @@ export function useLayoutMode() {
 
   return {
     layoutMode,
-    sidebarExpanded,
+    sidebarPinned,
     toggleLayoutMode,
-    toggleSidebarExpanded,
+    toggleSidebarPinned,
   };
 }

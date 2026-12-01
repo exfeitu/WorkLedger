@@ -340,38 +340,133 @@ button {
   margin: 0;
 }
 
-/* ===== 新版 Claude 风格侧栏布局（保留原薄荷绿配色） ===== */
+/* ===== 新版自适应侧栏布局（保留原薄荷绿配色，遵循 adaptive-ui 规范） ===== */
 html[data-layout="sidebar"] .app-shell {
-  width: min(1160px, calc(100% - 88px));
-  margin-left: 72px;
+  width: min(1240px, calc(100% - 44px));
+  margin: 0 auto;
+  padding-top: 14px;
+  transition: margin-left 0.18s ease, width 0.18s ease;
+}
+
+html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
+  width: min(1200px, calc(100% - 236px));
+  margin-left: 220px;
   margin-right: auto;
-  transition: margin-left 0.2s ease, width 0.2s ease;
 }
 
-html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
-  width: min(1160px, calc(100% - 232px));
-  margin-left: 216px;
-}
-
-.claude-sidebar {
+.claude-edge-hotspot {
   position: fixed;
   top: 0;
   left: 0;
   bottom: 0;
-  z-index: 90;
-  width: 64px;
+  width: 18px;
+  z-index: 88;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 3px;
+}
+
+.claude-edge-pill {
+  width: 4px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(79, 143, 99, 0.25);
+  transition: background 0.16s ease, height 0.16s ease;
+}
+
+.claude-edge-hotspot:hover .claude-edge-pill {
+  height: 68px;
+  background: rgba(79, 143, 99, 0.55);
+}
+
+.claude-sidebar {
+  position: fixed;
+  z-index: 96;
+  width: 208px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 14px 10px;
-  border-right: 1px solid var(--line);
-  background: rgba(244, 250, 245, 0.9);
-  backdrop-filter: blur(12px);
-  transition: width 0.2s ease;
+  padding: 14px 12px;
+  border: 1px solid var(--line);
+  background: rgba(246, 251, 247, 0.96);
+  backdrop-filter: blur(14px);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
 }
 
-.claude-sidebar.is-expanded {
-  width: 204px;
+.claude-sidebar.is-floating {
+  top: 12px;
+  left: 12px;
+  bottom: 12px;
+  border-radius: 18px;
+  box-shadow: 0 20px 56px rgba(24, 54, 38, 0.18);
+  transform: translateX(calc(-100% - 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.claude-sidebar.is-floating.is-visible,
+.claude-sidebar.is-floating:focus-within {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.claude-sidebar.is-pinned {
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-radius: 0;
+  border-top: none;
+  border-bottom: none;
+  border-left: none;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+.claude-sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-sidebar-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.claude-pin-btn,
+.claude-desktop-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.claude-pin-btn:hover,
+.claude-desktop-menu-btn:hover,
+.claude-pin-btn.is-active {
+  background: rgba(79, 143, 99, 0.12);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.claude-pin-btn svg,
+.claude-desktop-menu-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .claude-sidebar-top,
@@ -379,74 +474,58 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
 .claude-sidebar-footer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .claude-sidebar-nav {
   flex: 1;
-  margin-top: 14px;
+  margin-top: 10px;
 }
 
-.claude-sidebar-brand,
 .claude-nav-item {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 100%;
-  min-height: 40px;
+  min-height: 38px;
   padding: 8px 10px;
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
   font-size: 0.9rem;
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.claude-sidebar-brand {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.claude-sidebar-brand:hover,
 .claude-nav-item:hover {
   background: rgba(79, 143, 99, 0.1);
   color: var(--text);
 }
 
 .claude-nav-item.is-active {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   border-color: var(--line);
   color: #1f4d31;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(79, 143, 99, 0.08);
+  box-shadow: 0 3px 10px rgba(79, 143, 99, 0.08);
 }
 
-.claude-sidebar-toggle-icon,
 .claude-nav-item svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
 }
 
-.claude-sidebar .claude-sidebar-label {
-  opacity: 0;
-  width: 0;
-  overflow: hidden;
-  transition: opacity 0.15s ease;
-}
-
-.claude-sidebar.is-expanded .claude-sidebar-label {
-  opacity: 1;
-  width: auto;
+.claude-sidebar-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .claude-sync-pill {
-  padding-left: 14px;
+  padding-left: 12px;
 }
 
 .claude-topbar {
@@ -454,8 +533,8 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 18px;
-  border-radius: 20px;
+  padding: 10px 16px;
+  border-radius: 18px;
 }
 
 .claude-topbar-left,
@@ -468,7 +547,7 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
 
 .claude-topbar-title {
   margin: 0;
-  font-size: clamp(1.25rem, 1.5vw, 1.55rem);
+  font-size: clamp(1.2rem, 1.4vw, 1.45rem);
   color: var(--text);
 }
 
@@ -490,8 +569,9 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
   height: 19px;
 }
 
-.claude-mobile-sync-btn {
-  display: none;
+.claude-topbar-sync-btn {
+  padding: 8px 12px;
+  font-size: 0.86rem;
 }
 
 .voice-ai-button {
@@ -582,16 +662,15 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
 
 @media (max-width: 760px) {
   html[data-layout="sidebar"] .app-shell,
-  html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
+  html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
     width: calc(100% - 20px);
     margin: 0 auto;
     padding: 10px 0 92px;
   }
 
-  .claude-sidebar {
-    display: none;
-  }
-
+  .claude-edge-hotspot,
+  .claude-sidebar,
+  .claude-desktop-menu-btn,
   .claude-desktop-actions {
     display: none;
   }
@@ -600,8 +679,7 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
     display: inline-flex;
   }
 
-  .claude-mobile-sync-btn {
-    display: inline-flex;
+  .claude-topbar-sync-btn {
     padding: 6px 11px;
     font-size: 0.84rem;
   }
@@ -651,5 +729,14 @@ html[data-layout="sidebar"][data-sidebar-expanded="true"] .app-shell {
     font-size: 0.85rem;
     font-weight: 600;
     white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claude-sidebar,
+  .claude-edge-pill,
+  .voice-ai-button,
+  html[data-layout="sidebar"] .app-shell {
+    transition: none;
   }
 }

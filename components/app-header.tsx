@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { HelpIcon } from "@/components/help-icon";
 import { useLayoutMode } from "@/hooks/use-layout-mode";
@@ -58,13 +58,13 @@ function MemoIcon() {
   );
 }
 
-function SidebarToggleIcon({ expanded }: { expanded: boolean }) {
+function PinIcon({ pinned }: { pinned: boolean }) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <rect x="2.5" y="3.5" width="15" height="13" rx="2.4" />
-      <path d="M7.5 3.5v13" />
-      {expanded ? (
-        <path d="M13.2 8l-2 2 2 2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="2.8" y="3.5" width="14.4" height="13" rx="2.4" />
+      <path d="M7.6 3.5v13" />
+      {pinned ? (
+        <circle cx="12.4" cy="10" r="1.6" fill="currentColor" stroke="none" />
       ) : (
         <path d="M11.2 8l2 2-2 2" strokeLinecap="round" strokeLinejoin="round" />
       )}
@@ -110,7 +110,7 @@ function MenuIcon() {
 
 /**
  * 三个页面共用的导航组件，支持两种布局：
- *  - sidebar（新版 Claude 风格可折叠侧栏 + 抽屉 + 移动端底部操作坞，预留 AI 语音建任务入口）
+ *  - sidebar（自适应侧栏：默认自动隐藏、鼠标靠近左侧自动悬浮展开、支持手动固定 + 移动端底部操作坞）
  *  - classic（旧版顶部栏布局，完整保留，可随时切换）
  */
 export function AppHeader({
@@ -127,9 +127,44 @@ export function AppHeader({
   onVoiceTask,
   hideQuickActions = false,
 }: AppHeaderProps) {
-  const { layoutMode, sidebarExpanded, toggleLayoutMode, toggleSidebarExpanded } = useLayoutMode();
+  const { layoutMode, sidebarPinned, toggleLayoutMode, toggleSidebarPinned } = useLayoutMode();
+  const [sidebarPeeking, setSidebarPeeking] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [voiceHintVisible, setVoiceHintVisible] = useState(false);
+  const hideTimerRef = useRef<number | null>(null);
+
+  const clearHideTimer = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  }, []);
+
+  const openPeek = useCallback(() => {
+    clearHideTimer();
+    setSidebarPeeking(true);
+  }, [clearHideTimer]);
+
+  const scheduleClosePeek = useCallback(() => {
+    if (sidebarPinned) return;
+    clearHideTimer();
+    hideTimerRef.current = window.setTimeout(() => {
+      setSidebarPeeking(false);
+    }, 180);
+  }, [sidebarPinned, clearHideTimer]);
+
+  useEffect(() => () => clearHideTimer(), [clearHideTimer]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSidebarPeeking(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const dotTitle = syncError
     ? `${SYNC_DOT_TITLE[syncStatus]}：${syncError}`
@@ -196,7 +231,7 @@ export function AppHeader({
             className="ghost-button"
             type="button"
             onClick={toggleLayoutMode}
-            title="切换为新版侧栏布局"
+            title="切换为新版自适应侧栏布局"
           >
             ◧ 侧栏版
           </button>
@@ -205,52 +240,69 @@ export function AppHeader({
     );
   }
 
+  const sidebarVisible = sidebarPinned || sidebarPeeking;
+
   return (
     <>
-      {/* 桌面端 Claude 风格可折叠左侧边栏 */}
+      {/* 桌面端左边缘自动唤醒热区（未固定时生效，鼠标靠近即悬浮展开） */}
+      {!sidebarPinned && (
+        <div
+          className="claude-edge-hotspot"
+          onMouseEnter={openPeek}
+          onMouseLeave={scheduleClosePeek}
+          aria-hidden="true"
+        >
+          <span className="claude-edge-pill" />
+        </div>
+      )}
+
+      {/* 桌面端自适应左侧边栏：未固定时悬浮覆盖，固定时占布局空间 */}
       <aside
-        className={`claude-sidebar ${sidebarExpanded ? "is-expanded" : ""}`}
+        className={`claude-sidebar ${sidebarPinned ? "is-pinned" : "is-floating"} ${sidebarVisible ? "is-visible" : ""}`}
         aria-label="主导航侧栏"
+        onMouseEnter={openPeek}
+        onMouseLeave={scheduleClosePeek}
       >
         <div className="claude-sidebar-top">
-          <button
-            type="button"
-            className="claude-sidebar-brand"
-            onClick={toggleSidebarExpanded}
-            title={sidebarExpanded ? "收起侧栏" : "展开侧栏"}
-            aria-label={sidebarExpanded ? "收起侧栏" : "展开侧栏"}
-          >
-            <span className="claude-sidebar-toggle-icon">
-              <SidebarToggleIcon expanded={sidebarExpanded} />
-            </span>
-            <span className="claude-sidebar-label">工作台账</span>
-          </button>
+          <div className="claude-sidebar-brand-row">
+            <span className="claude-sidebar-title">工作台账</span>
+            <button
+              type="button"
+              className={`claude-pin-btn ${sidebarPinned ? "is-active" : ""}`}
+              onClick={toggleSidebarPinned}
+              title={sidebarPinned ? "取消固定（改为靠近自动展开）" : "固定侧栏"}
+              aria-label={sidebarPinned ? "取消固定侧栏" : "固定侧栏"}
+              aria-pressed={sidebarPinned}
+            >
+              <PinIcon pinned={sidebarPinned} />
+            </button>
+          </div>
         </div>
 
         <nav className="claude-sidebar-nav" aria-label="页面导航">
           <Link
             href="/"
             className={`claude-nav-item ${activePage === "timeline" ? "is-active" : ""}`}
-            title="时间轴"
+            onClick={() => { if (!sidebarPinned) setSidebarPeeking(false); }}
           >
             <TimelineIcon />
-            <span className="claude-sidebar-label">时间轴</span>
+            <span>时间轴</span>
           </Link>
           <Link
             href="/calendar"
             className={`claude-nav-item ${activePage === "calendar" ? "is-active" : ""}`}
-            title="日历"
+            onClick={() => { if (!sidebarPinned) setSidebarPeeking(false); }}
           >
             <CalendarIcon />
-            <span className="claude-sidebar-label">日历</span>
+            <span>日历</span>
           </Link>
           <Link
             href="/memo"
             className={`claude-nav-item ${activePage === "memo" ? "is-active" : ""}`}
-            title="备忘录"
+            onClick={() => { if (!sidebarPinned) setSidebarPeeking(false); }}
           >
             <MemoIcon />
-            <span className="claude-sidebar-label">备忘录</span>
+            <span>备忘录</span>
           </Link>
         </nav>
 
@@ -259,19 +311,17 @@ export function AppHeader({
             type="button"
             className="claude-nav-item"
             onClick={onOpenExport}
-            title="导出与备份"
           >
             <ExportIcon />
-            <span className="claude-sidebar-label">导出备份</span>
+            <span>导出与备份</span>
           </button>
           <button
             type="button"
             className="claude-nav-item"
             onClick={toggleLayoutMode}
-            title="切换为旧版顶部栏布局"
           >
             <LayoutSwitchIcon />
-            <span className="claude-sidebar-label">切换旧版</span>
+            <span>切换旧版布局</span>
           </button>
           <button
             type="button"
@@ -280,16 +330,26 @@ export function AppHeader({
             title={dotTitle}
           >
             <span className={`sync-dot sync-dot-${syncStatus}`} aria-hidden="true" />
-            <span className="claude-sidebar-label">
-              {cloudEnabled ? SYNC_DOT_TITLE[syncStatus] : "云同步设置"}
-            </span>
+            <span>{cloudEnabled ? SYNC_DOT_TITLE[syncStatus] : "云同步设置"}</span>
           </button>
         </div>
       </aside>
 
-      {/* 精简顶部栏：桌面端保持轻薄不抢时间轴空间，移动端单行紧凑展示 */}
+      {/* 精简顶部栏：桌面端保持轻薄不抢时间轴空间，保留键盘/点击呼出侧栏的可见入口 */}
       <header className="claude-topbar panel">
         <div className="claude-topbar-left">
+          {!sidebarPinned && (
+            <button
+              type="button"
+              className="claude-desktop-menu-btn"
+              onClick={() => setSidebarPeeking((v) => !v)}
+              title="展开导航侧栏（鼠标靠近左边缘也可自动展开）"
+              aria-label="展开导航侧栏"
+              aria-expanded={sidebarVisible}
+            >
+              <PinIcon pinned={false} />
+            </button>
+          )}
           <button
             type="button"
             className="claude-mobile-menu-btn"
@@ -329,7 +389,7 @@ export function AppHeader({
           )}
 
           <button
-            className="ghost-button sync-status-button claude-mobile-sync-btn"
+            className="ghost-button sync-status-button claude-topbar-sync-btn"
             type="button"
             onClick={onOpenSync}
             title={dotTitle}
