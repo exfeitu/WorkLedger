@@ -149,9 +149,7 @@ export function AppHeader({
   const scheduleClosePeek = useCallback(() => {
     if (sidebarPinned) return;
     clearHideTimer();
-    hideTimerRef.current = window.setTimeout(() => {
-      setSidebarPeeking(false);
-    }, 260);
+    setSidebarPeeking(false);
   }, [sidebarPinned, clearHideTimer]);
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
