@@ -490,10 +490,107 @@
   gap: 12px;
 }
 
+.settings-oauth-box {
+  margin: 8px 0 4px;
+}
+
+.settings-oauth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 11px 18px;
+  border: 1px solid #292824;
+  border-radius: 9px;
+  background: #292824;
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+}
+
+.settings-oauth-btn:hover:not(:disabled) {
+  background: #1a1916;
+  transform: translateY(-1px);
+}
+
+.settings-oauth-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.settings-oauth-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.settings-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(79, 143, 99, 0.04);
+}
+
+.settings-account-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-account-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-auth-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(41, 40, 36, 0.08);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.settings-account-sub {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-family: "SF Mono", "Cascadia Code", monospace;
+}
+
+.settings-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-notice {
+  margin: 14px 0 0;
+  padding: 11px 14px;
+  border-left: 3px solid #c7a257;
+  border-radius: 6px;
+  background: rgba(201, 160, 81, 0.1);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  color: var(--text);
+}
+
 .settings-pat-fallback {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--line);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .settings-pat-fallback summary {
