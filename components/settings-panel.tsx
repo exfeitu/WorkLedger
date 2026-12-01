@@ -22,6 +22,7 @@ function GitHubIcon() {
 
 export function SettingsPanel({ onClose }: Props) {
   const { syncNow, loadCloudSnapshot, refreshCloudStatus, syncStatus, syncError, lastSyncAt } = useAppData();
+  const [username, setUsername] = useState("");
   const [token, setToken] = useState("");
   const [authType, setAuthType] = useState<GistAuthType>("pat");
   const [githubLogin, setGithubLogin] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export function SettingsPanel({ onClose }: Props) {
       setToken(settings.token);
       setAuthType(settings.authType ?? "pat");
       setGithubLogin(settings.githubLogin ?? null);
+      if (settings.githubLogin) setUsername(settings.githubLogin);
     } else {
       setConfigured(false);
       setToken("");
@@ -65,10 +67,14 @@ export function SettingsPanel({ onClose }: Props) {
     setMessage(null);
 
     try {
-      const saved = await initCloudSync(token.trim(), { authType: "pat" });
+      const saved = await initCloudSync(token.trim(), {
+        authType: "pat",
+        ...(username.trim() ? { githubLogin: username.trim() } : {}),
+      });
       setConfigured(true);
       setAuthType(saved.authType ?? "pat");
       setGithubLogin(saved.githubLogin ?? null);
+      if (saved.githubLogin) setUsername(saved.githubLogin);
       refreshCloudStatus();
       await syncNow();
       setMessage("✅ 云同步已连接！以后每次修改数据都会自动同步到云端。");
@@ -79,7 +85,7 @@ export function SettingsPanel({ onClose }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [token, refreshCloudStatus, syncNow]);
+  }, [token, username, refreshCloudStatus, syncNow]);
 
   const handleSyncNow = useCallback(async () => {
     setLoading(true);
@@ -158,7 +164,16 @@ export function SettingsPanel({ onClose }: Props) {
   };
 
   const patInputBlock = (
-    <>
+    <form
+      className="settings-pat-form"
+      method="post"
+      action="#"
+      autoComplete="on"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleConnect();
+      }}
+    >
       <p className="settings-hint">
         需要一个具有 <code>gist</code> 权限的 Token（适用于无法访问 Vercel 的网络环境）。
         <br />
@@ -171,26 +186,50 @@ export function SettingsPanel({ onClose }: Props) {
         </a>
         &nbsp;创建时授予 Read/Write Gist 权限。
       </p>
+      <label className="settings-field-label" htmlFor="github-username">
+        GitHub 用户名
+      </label>
+      <input
+        id="github-username"
+        name="username"
+        className="settings-token-input settings-field-input"
+        type="text"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        placeholder="你的 GitHub 用户名"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        maxLength={39}
+      />
+      <label className="settings-field-label" htmlFor="github-token">
+        GitHub 访问令牌（作为本站的登录密码保存）
+      </label>
       <div className="settings-token-row">
         <input
           id="github-token"
+          name="password"
           className="settings-token-input"
           type="password"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          placeholder="github_pat_xxxxxxxxxxxx"
-          autoComplete="off"
+          placeholder="github_pat_… 或 ghp_…"
+          autoComplete="current-password"
+          spellCheck={false}
+          required
         />
         <button
           className={oauthAvailable ? "ghost-button" : "primary-button"}
-          type="button"
-          onClick={handleConnect}
+          type="submit"
           disabled={loading || !token.trim()}
         >
           {loading ? "连接中..." : "连接云同步"}
         </button>
       </div>
-    </>
+      <p className="settings-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+        这里的“密码”是 GitHub Gist 专用 Token，不是 GitHub 账号密码，方便浏览器密码管理器自动保存和填充。
+      </p>
+    </form>
   );
 
   return (

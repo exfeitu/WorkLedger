@@ -600,6 +600,24 @@
   margin-bottom: 10px;
 }
 
+.settings-pat-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-field-label {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-field-input {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
 .settings-message {
   margin-bottom: 16px;
   padding: 10px 14px;
