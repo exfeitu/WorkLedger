@@ -345,8 +345,7 @@ html[data-layout="sidebar"] .app-shell {
   width: min(1240px, calc(100% - 44px));
   margin: 0 auto;
   padding-top: 14px;
-  transition: margin-left 0.18s ease, width 0.18s ease;
-}
+  }
 
 html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
   width: min(1200px, calc(100% - 236px));
@@ -359,25 +358,20 @@ html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
   top: 0;
   left: 0;
   bottom: 0;
-  width: 18px;
+  width: 24px;
   z-index: 88;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding-left: 3px;
+  padding-left: 4px;
+  pointer-events: none;
 }
 
 .claude-edge-pill {
   width: 4px;
-  height: 44px;
+  height: 56px;
   border-radius: 999px;
-  background: rgba(79, 143, 99, 0.25);
-  transition: background 0.16s ease, height 0.16s ease;
-}
-
-.claude-edge-hotspot:hover .claude-edge-pill {
-  height: 68px;
-  background: rgba(79, 143, 99, 0.55);
+  background: rgba(79, 143, 99, 0.28);
 }
 
 .claude-sidebar {
