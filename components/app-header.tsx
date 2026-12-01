@@ -162,13 +162,26 @@ export function AppHeader({
       if (window.innerWidth <= 760) return;
       if (e.clientX <= 48) {
         openPeek();
-      } else if (e.clientX > 248 && !sidebarRef.current?.matches(":hover")) {
+      } else if (e.clientX > 248) {
         scheduleClosePeek();
       }
     };
+    const onDocLeave = () => {
+      scheduleClosePeek();
+    };
+    const onWindowBlur = () => {
+      clearHideTimer();
+      setSidebarPeeking(false);
+    };
     window.addEventListener("mousemove", onMouseMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMouseMove);
-  }, [layoutMode, sidebarPinned, openPeek, scheduleClosePeek]);
+    document.addEventListener("mouseleave", onDocLeave);
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mouseleave", onDocLeave);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+  }, [layoutMode, sidebarPinned, openPeek, scheduleClosePeek, clearHideTimer]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -280,7 +293,11 @@ export function AppHeader({
             <button
               type="button"
               className={`claude-pin-btn ${sidebarPinned ? "is-active" : ""}`}
-              onClick={toggleSidebarPinned}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (sidebarPinned) setSidebarPeeking(false);
+                toggleSidebarPinned();
+              }}
               title={sidebarPinned ? "取消固定（改为靠近自动展开）" : "固定侧栏"}
               aria-label={sidebarPinned ? "取消固定侧栏" : "固定侧栏"}
               aria-pressed={sidebarPinned}
