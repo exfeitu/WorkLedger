@@ -34,11 +34,13 @@ export {
   setCustomTags,
   loadTimelineMode,
   saveTimelineMode,
+  loadLayoutMode,
+  saveLayoutMode,
   clearAllStorage,
   exportDataAsFile,
   importDataFromFile,
 } from "@/lib/storage-local";
-export type { TimelineMode } from "@/lib/storage-local";
+export type { LayoutMode, TimelineMode } from "@/lib/storage-local";
 
 // Gist 云同步
 export {
