@@ -32,7 +32,7 @@
 
 ```bash
 NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID=你的_Client_ID
-NEXT_PUBLIC_GITHUB_OAUTH_EXCHANGE_URL=https://你的Vercel域名/api/github-oauth
+NEXT_PUBLIC_GITHUB_OAUTH_EXCHANGE_URL=https://workledger-web.vercel.app/api/github-oauth
 ```
 
 保存后在 GitHub **Actions** 中重跑一次 **Deploy to GitHub Pages** 即可生效。
