@@ -132,6 +132,7 @@ export function AppHeader({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [voiceHintVisible, setVoiceHintVisible] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -150,10 +151,24 @@ export function AppHeader({
     clearHideTimer();
     hideTimerRef.current = window.setTimeout(() => {
       setSidebarPeeking(false);
-    }, 180);
+    }, 260);
   }, [sidebarPinned, clearHideTimer]);
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
+
+  useEffect(() => {
+    if (layoutMode !== "sidebar" || sidebarPinned) return;
+    const onMouseMove = (e: MouseEvent) => {
+      if (window.innerWidth <= 760) return;
+      if (e.clientX <= 48) {
+        openPeek();
+      } else if (e.clientX > 248 && !sidebarRef.current?.matches(":hover")) {
+        scheduleClosePeek();
+      }
+    };
+    window.addEventListener("mousemove", onMouseMove, { passive: true });
+    return () => window.removeEventListener("mousemove", onMouseMove);
+  }, [layoutMode, sidebarPinned, openPeek, scheduleClosePeek]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -244,20 +259,16 @@ export function AppHeader({
 
   return (
     <>
-      {/* 桌面端左边缘自动唤醒热区（未固定时生效，鼠标靠近即悬浮展开） */}
+      {/* 桌面端左边缘视觉提示条（触发热区已放宽至左侧 48px，且不阻挡点击） */}
       {!sidebarPinned && (
-        <div
-          className="claude-edge-hotspot"
-          onMouseEnter={openPeek}
-          onMouseLeave={scheduleClosePeek}
-          aria-hidden="true"
-        >
+        <div className="claude-edge-hotspot" aria-hidden="true">
           <span className="claude-edge-pill" />
         </div>
       )}
 
       {/* 桌面端自适应左侧边栏：未固定时悬浮覆盖，固定时占布局空间 */}
       <aside
+        ref={sidebarRef}
         className={`claude-sidebar ${sidebarPinned ? "is-pinned" : "is-floating"} ${sidebarVisible ? "is-visible" : ""}`}
         aria-label="主导航侧栏"
         onMouseEnter={openPeek}
@@ -343,7 +354,8 @@ export function AppHeader({
               type="button"
               className="claude-desktop-menu-btn"
               onClick={() => setSidebarPeeking((v) => !v)}
-              title="展开导航侧栏（鼠标靠近左边缘也可自动展开）"
+              onMouseEnter={openPeek}
+              title="展开导航侧栏（鼠标靠近左侧边缘也可自动展开）"
               aria-label="展开导航侧栏"
               aria-expanded={sidebarVisible}
             >
