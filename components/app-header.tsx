@@ -361,22 +361,9 @@ export function AppHeader({
         </div>
       </aside>
 
-      {/* 精简顶部栏：桌面端保持轻薄不抢时间轴空间，保留键盘/点击呼出侧栏的可见入口 */}
+      {/* 精简顶部栏：桌面端保持轻薄不抢时间轴空间 */}
       <header className="claude-topbar panel">
         <div className="claude-topbar-left">
-          {!sidebarPinned && (
-            <button
-              type="button"
-              className="claude-desktop-menu-btn"
-              onClick={() => setSidebarPeeking((v) => !v)}
-              onMouseEnter={openPeek}
-              title="展开导航侧栏（鼠标靠近左侧边缘也可自动展开）"
-              aria-label="展开导航侧栏"
-              aria-expanded={sidebarVisible}
-            >
-              <PinIcon pinned={false} />
-            </button>
-          )}
           <button
             type="button"
             className="claude-mobile-menu-btn"
