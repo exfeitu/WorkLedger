@@ -371,25 +371,24 @@ html[data-layout="sidebar"] .app-shell {
 
 .claude-sidebar {
   position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
   z-index: 96;
   width: 208px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: 14px 12px;
-  border: 1px solid var(--line);
+  border-right: 1px solid var(--line);
   background: rgba(246, 251, 247, 0.96);
   backdrop-filter: blur(14px);
+  box-shadow: 12px 0 36px rgba(24, 54, 38, 0.08);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
 }
 
 .claude-sidebar.is-floating {
-  top: 12px;
-  left: 12px;
-  bottom: 12px;
-  border-radius: 18px;
-  box-shadow: 0 20px 56px rgba(24, 54, 38, 0.18);
-  transform: translateX(calc(-100% - 24px));
+  transform: translateX(-100%);
   opacity: 0;
   pointer-events: none;
 }
@@ -401,16 +400,9 @@ html[data-layout="sidebar"] .app-shell {
 }
 
 .claude-sidebar.is-pinned {
-  top: 0;
-  left: 0;
-  bottom: 0;
-  border-radius: 0;
-  border-top: none;
-  border-bottom: none;
-  border-left: none;
-  box-shadow: none;
-  transform: none;
+  transform: translateX(0);
   opacity: 1;
+  pointer-events: auto;
 }
 
 .claude-sidebar-brand-row {
