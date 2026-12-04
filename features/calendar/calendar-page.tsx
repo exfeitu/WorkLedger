@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ExportPanel } from "@/components/export-panel";
 import { HelpIcon } from "@/components/help-icon";
 import { SettingsPanel } from "@/components/settings-panel";
@@ -16,6 +16,7 @@ import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { EventItem, Priority, TodoItem, TodoStatus } from "@/types";
 import { useAppData } from "@/hooks/use-app-data";
 import { useDataPanels } from "@/hooks/use-data-panels";
+import { useVoiceTaskQueue } from "@/hooks/use-voice-task-queue";
 import { useLedgerEditor } from "@/features/ledger/hooks/use-ledger-editor";
 
 function todayStr(): string {
@@ -52,12 +53,21 @@ export default function CalendarPage() {
   const today = todayStr();
   const [selectedDate, setSelectedDate] = useState(today);
   const [form, setForm] = useState(() => makeCalendarFormDefault(today));
+  const voiceQueue = useVoiceTaskQueue(customTags);
+  const voiceSectionRef = useRef<HTMLElement>(null);
   const {
     showWorkRecordPanel, setShowWorkRecordPanel, showTaskFormPanel, setShowTaskFormPanel,
-    showVoiceTaskPanel, setShowVoiceTaskPanel, taskDraft, setTaskDraft, handleEditVoiceDraft,
+    showVoiceCapture, setShowVoiceCapture, taskDraft, setTaskDraft, handleEditVoiceDraft,
     editingEvent, setEditingEvent, editingTodo, setEditingTodo,
     handleSaveTask, handleSaveWorkRecord, handleDeleteEvent, handleDeleteTodo, closeEditors,
-  } = useLedgerEditor({ events, todos, setData });
+  } = useLedgerEditor({ events, todos, setData, onQueueItemConfirmed: voiceQueue.removeItem });
+
+  const openVoiceCapture = useCallback(() => {
+    setShowVoiceCapture(true);
+    window.requestAnimationFrame(() => {
+      voiceSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }, [setShowVoiceCapture]);
   const {
     showSettingsPanel, setShowSettingsPanel, showExportPanel, setShowExportPanel,
     importSnapshot, closeSettings,
@@ -155,9 +165,21 @@ export default function CalendarPage() {
             setTaskDraft(undefined);
             setShowTaskFormPanel(true);
           }}
-          onVoiceTask={() => setShowVoiceTaskPanel(true)}
+          onVoiceTask={openVoiceCapture}
           onOpenSync={() => setShowSettingsPanel(true)}
           onOpenExport={() => setShowExportPanel(true)}
+        />
+
+        <VoiceTaskPanel
+          sectionRef={voiceSectionRef}
+          captureOpen={showVoiceCapture}
+          onOpenCapture={openVoiceCapture}
+          onCloseCapture={() => setShowVoiceCapture(false)}
+          queue={voiceQueue}
+          customTags={customTags}
+          onTagCreated={addCustomTag}
+          onConfirmTodo={handleSaveTask}
+          onEditDraft={handleEditVoiceDraft}
         />
 
         <div className="calendar-layout">
@@ -384,16 +406,6 @@ export default function CalendarPage() {
           onTagDeleted={deleteCustomTag}
           onSave={handleSaveWorkRecord}
           onClose={() => setShowWorkRecordPanel(false)}
-        />
-      )}
-
-      {showVoiceTaskPanel && (
-        <VoiceTaskPanel
-          customTags={customTags}
-          onTagCreated={addCustomTag}
-          onSave={handleSaveTask}
-          onEditDraft={handleEditVoiceDraft}
-          onClose={() => setShowVoiceTaskPanel(false)}
         />
       )}
 
