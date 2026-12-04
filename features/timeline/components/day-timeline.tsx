@@ -28,7 +28,7 @@ export function DayTimeline({ events, todos = [], onEventClick, onTodoClick }: P
   const dayCount = ADAPTIVE_VIEW_DAYS[view];
   const start = useMemo(() => startOfLocalDay(focusDate), [focusDate]);
   const summaries = useMemo(() => buildDaySummaries(+start, dayCount, todos, events), [start, dayCount, todos, events]);
-  const unscheduled = useMemo(() => todos.filter(t => t.status !== "cancelled" && todoAnchorMs(t) === null), [todos]);
+  const unscheduled = useMemo(() => todos.filter(t => t.status !== "cancelled" && t.status !== "completed" && todoAnchorMs(t) === null), [todos]);
   const invalidEvents = useMemo(() => events.filter(e => !eventInterval(e)), [events]);
   const canvasWidth = view === "day" ? Math.max(1, viewportWidth) * 2 : Math.max(viewportWidth, view === "month" ? 900 : 630);
   const initialHour = useMemo(() => workWindowStartHour(focusDate, events), [focusDate, events]);
