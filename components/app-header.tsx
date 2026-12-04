@@ -239,6 +239,11 @@ export function AppHeader({
               <button className="ghost-button" type="button" onClick={onAddTask}>
                 + 添加任务
               </button>
+              {onVoiceTask && (
+                <button className="ghost-button" type="button" onClick={handleVoiceClick}>
+                  🎙️ 语音建任务
+                </button>
+              )}
             </>
           )}
           <button
@@ -394,7 +399,7 @@ export function AppHeader({
                 className="voice-ai-button"
                 type="button"
                 onClick={handleVoiceClick}
-                title="语音输入并由 AI 创建任务（入口预留）"
+                title={onVoiceTask ? "语音输入并由 AI 创建任务" : "语音输入并由 AI 创建任务（入口预留）"}
               >
                 <MicSparkIcon />
                 <span>语音建任务</span>
@@ -493,7 +498,7 @@ export function AppHeader({
             type="button"
             className="voice-ai-button voice-ai-button-dock"
             onClick={handleVoiceClick}
-            title="语音输入并由 AI 创建任务（入口预留）"
+            title={onVoiceTask ? "语音输入并由 AI 创建任务" : "语音输入并由 AI 创建任务（入口预留）"}
           >
             <MicSparkIcon />
             <span>语音建任务</span>

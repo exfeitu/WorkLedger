@@ -7,6 +7,7 @@ import { SearchPanel } from "@/features/search/components/search-panel";
 import { TodoTree } from "@/features/ledger/components/todo-tree";
 import { ArchivedTodosPanel } from "@/features/ledger/components/archived-todos-panel";
 import { TaskFormPanel } from "@/features/ledger/components/task-form-panel";
+import { VoiceTaskPanel } from "@/features/ledger/components/voice-task-panel";
 import { WorkRecordPanel } from "@/features/ledger/components/work-record-panel";
 import { SettingsPanel } from "@/components/settings-panel";
 import { ExportPanel } from "@/components/export-panel";
@@ -46,6 +47,7 @@ export default function HomePage() {
   const [showAllTodos, setShowAllTodos] = useState(false);
   const {
     showWorkRecordPanel, setShowWorkRecordPanel, showTaskFormPanel, setShowTaskFormPanel,
+    showVoiceTaskPanel, setShowVoiceTaskPanel, taskDraft, setTaskDraft, handleEditVoiceDraft,
     editingEvent, setEditingEvent, editingTodo, setEditingTodo,
     handleSaveTask, handleSaveWorkRecord, handleDeleteEvent, handleDeleteTodo, closeEditors,
   } = useLedgerEditor({ events, todos, setData });
@@ -139,7 +141,11 @@ export default function HomePage() {
           syncStatus={syncStatus}
           syncError={syncError}
           onQuickRecord={() => setShowWorkRecordPanel(true)}
-          onAddTask={() => setShowTaskFormPanel(true)}
+          onAddTask={() => {
+            setTaskDraft(undefined);
+            setShowTaskFormPanel(true);
+          }}
+          onVoiceTask={() => setShowVoiceTaskPanel(true)}
           onOpenSync={() => setShowSettingsPanel(true)}
           onOpenExport={() => setShowExportPanel(true)}
         />
@@ -389,13 +395,27 @@ export default function HomePage() {
         />
       )}
 
+      {showVoiceTaskPanel && (
+        <VoiceTaskPanel
+          customTags={customTags}
+          onTagCreated={handleTagCreated}
+          onSave={handleSaveTask}
+          onEditDraft={handleEditVoiceDraft}
+          onClose={() => setShowVoiceTaskPanel(false)}
+        />
+      )}
+
       {showTaskFormPanel && (
         <TaskFormPanel
+          initialDraft={taskDraft}
           customTags={customTags}
           onTagDeleted={handleTagDeleted}
           onTagCreated={handleTagCreated}
           onSave={handleSaveTask}
-          onClose={() => setShowTaskFormPanel(false)}
+          onClose={() => {
+            setShowTaskFormPanel(false);
+            setTaskDraft(undefined);
+          }}
         />
       )}
 

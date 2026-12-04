@@ -802,3 +802,140 @@ html[data-layout="sidebar"] .settings-drawer-panel {
     padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
   }
 }
+
+/* ===== 语音 / AI 建任务面板 ===== */
+.voice-capture-box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: rgba(79, 143, 99, 0.06);
+  border: 1px solid rgba(108, 156, 120, 0.18);
+}
+
+.voice-record-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
+}
+
+.voice-record-btn:hover:not(:disabled) {
+  background: rgba(79, 143, 99, 0.1);
+}
+
+.voice-record-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.voice-record-btn.is-recording {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.voice-record-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.voice-record-btn.is-recording .voice-record-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.22);
+}
+
+.voice-capture-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.voice-parse-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.voice-preview-card {
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(79, 143, 99, 0.28);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.voice-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.voice-preview-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(79, 143, 99, 0.12);
+  color: #244a31;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.voice-preview-card select,
+.voice-preview-card input[type="datetime-local"] {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.voice-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.voice-preview-steps {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.voice-preview-steps li {
+  margin-bottom: 4px;
+}
+
+.voice-preview-steps small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+
+.voice-preview-remarks {
+  margin: 10px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.5;
+}

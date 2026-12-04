@@ -8,6 +8,7 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 
 type TaskFormPanelProps = {
   editTodo?: TodoItem;
+  initialDraft?: Partial<TodoItem>;
   customTags?: string[];
   onTagCreated?: (tag: string) => void;
   onTagDeleted?: (tag: string) => boolean | void;
@@ -16,8 +17,9 @@ type TaskFormPanelProps = {
   onClose: () => void;
 };
 
-export function TaskFormPanel({ editTodo, customTags = [], onTagCreated, onTagDeleted, onSave, onDelete, onClose }: TaskFormPanelProps) {
+export function TaskFormPanel({ editTodo, initialDraft, customTags = [], onTagCreated, onTagDeleted, onSave, onDelete, onClose }: TaskFormPanelProps) {
   const isEdit = !!editTodo;
+  const seed = editTodo ?? initialDraft;
   const panelRef = useRef<HTMLDivElement>(null);
   useFocusTrap(panelRef, true);
   const allTags = useMemo(
@@ -25,16 +27,16 @@ export function TaskFormPanel({ editTodo, customTags = [], onTagCreated, onTagDe
     [customTags],
   );
 
-  const [title, setTitle] = useState(editTodo?.title ?? "");
-  const [dueDate, setDueDate] = useState(editTodo?.dueDate?.slice(0, 16) ?? "");
-  const [priority, setPriority] = useState<Priority>(editTodo?.priority ?? "medium");
-  const [status, setStatus] = useState<TodoStatus>(editTodo?.status ?? "pending");
-  const [department, setDepartment] = useState(editTodo?.department ?? "");
-  const [contactPerson, setContactPerson] = useState(editTodo?.contactPerson ?? "");
-  const [remarks, setRemarks] = useState(editTodo?.remarks ?? "");
-  const [selectedTags, setSelectedTags] = useState<string[]>(editTodo?.tags ?? []);
+  const [title, setTitle] = useState(seed?.title ?? "");
+  const [dueDate, setDueDate] = useState(seed?.dueDate?.slice(0, 16) ?? "");
+  const [priority, setPriority] = useState<Priority>(seed?.priority ?? "medium");
+  const [status, setStatus] = useState<TodoStatus>(seed?.status ?? "pending");
+  const [department, setDepartment] = useState(seed?.department ?? "");
+  const [contactPerson, setContactPerson] = useState(seed?.contactPerson ?? "");
+  const [remarks, setRemarks] = useState(seed?.remarks ?? "");
+  const [selectedTags, setSelectedTags] = useState<string[]>(seed?.tags ?? []);
   const [customTagInput, setCustomTagInput] = useState("");
-  const [steps, setSteps] = useState<TodoStep[]>(editTodo?.steps ?? []);
+  const [steps, setSteps] = useState<TodoStep[]>(seed?.steps ?? []);
   const [newStepText, setNewStepText] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -93,6 +95,7 @@ export function TaskFormPanel({ editTodo, customTags = [], onTagCreated, onTagDe
     const todo: TodoItem = {
       id: editTodo?.id ?? genId("todo"),
       title: title.trim(),
+      startTime: editTodo?.startTime ?? initialDraft?.startTime,
       dueDate: dueDate || undefined,
       priority,
       status,
