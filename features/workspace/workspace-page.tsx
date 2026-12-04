@@ -21,6 +21,7 @@ import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { TodoItem } from "@/types";
 import { useAppData } from "@/hooks/use-app-data";
 import { useDataPanels } from "@/hooks/use-data-panels";
+import { useVoiceTaskQueue } from "@/hooks/use-voice-task-queue";
 import { useLedgerEditor } from "@/features/ledger/hooks/use-ledger-editor";
 import { loadTimelineMode, saveTimelineMode } from "@/lib/storage";
 import { deleteTodos, restoreTodo, setTodosStatus } from "@/lib/ledger-operations";
@@ -45,12 +46,21 @@ export default function HomePage() {
   const [contactFilter, setContactFilter] = useState<string>("全部联系人");
   const [searchQuery, setSearchQuery] = useState("");
   const [showAllTodos, setShowAllTodos] = useState(false);
+  const voiceQueue = useVoiceTaskQueue(customTags);
+  const voiceSectionRef = useRef<HTMLElement>(null);
   const {
     showWorkRecordPanel, setShowWorkRecordPanel, showTaskFormPanel, setShowTaskFormPanel,
-    showVoiceTaskPanel, setShowVoiceTaskPanel, taskDraft, setTaskDraft, handleEditVoiceDraft,
+    showVoiceCapture, setShowVoiceCapture, taskDraft, setTaskDraft, handleEditVoiceDraft,
     editingEvent, setEditingEvent, editingTodo, setEditingTodo,
     handleSaveTask, handleSaveWorkRecord, handleDeleteEvent, handleDeleteTodo, closeEditors,
-  } = useLedgerEditor({ events, todos, setData });
+  } = useLedgerEditor({ events, todos, setData, onQueueItemConfirmed: voiceQueue.removeItem });
+
+  const openVoiceCapture = useCallback(() => {
+    setShowVoiceCapture(true);
+    window.requestAnimationFrame(() => {
+      voiceSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }, [setShowVoiceCapture]);
   const {
     showSettingsPanel, setShowSettingsPanel, showExportPanel, setShowExportPanel,
     importSnapshot, closeSettings,
@@ -145,7 +155,7 @@ export default function HomePage() {
             setTaskDraft(undefined);
             setShowTaskFormPanel(true);
           }}
-          onVoiceTask={() => setShowVoiceTaskPanel(true)}
+          onVoiceTask={openVoiceCapture}
           onOpenSync={() => setShowSettingsPanel(true)}
           onOpenExport={() => setShowExportPanel(true)}
         />
@@ -186,6 +196,19 @@ export default function HomePage() {
                 <TimelineSwitcher legacy={legacyTimeline} events={events} todos={todos} onEventClick={setEditingEvent} onTodoClick={setEditingTodo} />
               </article>
             </section>
+
+            {/* 语音 / AI 待确认任务队列（内联卡片，不弹出遮罩） */}
+            <VoiceTaskPanel
+              sectionRef={voiceSectionRef}
+              captureOpen={showVoiceCapture}
+              onOpenCapture={openVoiceCapture}
+              onCloseCapture={() => setShowVoiceCapture(false)}
+              queue={voiceQueue}
+              customTags={customTags}
+              onTagCreated={handleTagCreated}
+              onConfirmTodo={handleSaveTask}
+              onEditDraft={handleEditVoiceDraft}
+            />
 
             {/* 今日待办 + 今日工作记录 并排 */}
             <div className="two-col">
@@ -392,16 +415,6 @@ export default function HomePage() {
           onTagDeleted={handleTagDeleted}
           onSave={handleSaveWorkRecord}
           onClose={() => setShowWorkRecordPanel(false)}
-        />
-      )}
-
-      {showVoiceTaskPanel && (
-        <VoiceTaskPanel
-          customTags={customTags}
-          onTagCreated={handleTagCreated}
-          onSave={handleSaveTask}
-          onEditDraft={handleEditVoiceDraft}
-          onClose={() => setShowVoiceTaskPanel(false)}
         />
       )}
 
