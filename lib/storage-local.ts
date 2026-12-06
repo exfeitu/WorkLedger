@@ -291,19 +291,21 @@ export function setCustomTags(tags: string[]): string[] {
 }
 
 /**
- * 时间轴版本：classic（经典版）或 adaptive（新版自适应，默认）。
+ * 时间轴版本：gear（新版齿标连续时间轴，默认）、classic（经典版）或 adaptive（旧版自适应分轨）。
  * 只是界面偏好，不进入 Gist 同步，也不需要版本迁移。
  */
-export type TimelineMode = "classic" | "adaptive";
+export type TimelineMode = "gear" | "classic" | "adaptive";
 
 export function loadTimelineMode(): TimelineMode {
-  if (typeof window === "undefined") return "adaptive";
+  if (typeof window === "undefined") return "gear";
   ensureStorageNamespace();
 
   try {
-    return localStorage.getItem(STORAGE_KEY_TIMELINE_MODE) === "classic" ? "classic" : "adaptive";
+    const saved = localStorage.getItem(STORAGE_KEY_TIMELINE_MODE);
+    if (saved === "classic" || saved === "adaptive" || saved === "gear") return saved;
+    return "gear";
   } catch {
-    return "adaptive";
+    return "gear";
   }
 }
 

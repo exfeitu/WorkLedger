@@ -22,7 +22,7 @@ for (const line of imports) {
 
 const pureModules = [
   "ledger-operations", "memo-operations", "memo", "utils", "search-index",
-  "search-results", "timeline-adaptive", "legacy-timeline-layout", "storage-migrate", "constants", "sync-model", "sync-coordinator",
+  "search-results", "timeline-adaptive", "legacy-timeline-layout", "gear-timeline-layout", "storage-migrate", "constants", "sync-model", "sync-coordinator",
 ];
 function readImports(file) {
   const source = ts.createSourceFile(file, fs.readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true);

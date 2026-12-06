@@ -23,11 +23,13 @@ function installStorage() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Work Ledger storage rename", () => {
-  it("defaults to adaptive while retaining an explicit classic preference", () => {
+  it("defaults to gear while retaining explicit classic or adaptive preferences", () => {
     installStorage();
-    expect(loadTimelineMode()).toBe("adaptive");
+    expect(loadTimelineMode()).toBe("gear");
     saveTimelineMode("classic");
     expect(loadTimelineMode()).toBe("classic");
+    saveTimelineMode("adaptive");
+    expect(loadTimelineMode()).toBe("adaptive");
   });
   it("removes numeric tags and filters remote resurrection, with explicit re-add supported", () => {
     installStorage();

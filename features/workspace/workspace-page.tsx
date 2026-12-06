@@ -18,23 +18,26 @@ import { HelpIcon } from "@/components/help-icon";
 import { formatDateTime } from "@/lib/utils";
 import { useWorkspaceView } from "@/features/workspace/hooks/use-workspace-view";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
-import { TodoItem } from "@/types";
+import { EventItem, TodoItem } from "@/types";
 import { useAppData } from "@/hooks/use-app-data";
 import { useDataPanels } from "@/hooks/use-data-panels";
 import { useVoiceTaskQueue } from "@/hooks/use-voice-task-queue";
 import { useLedgerEditor } from "@/features/ledger/hooks/use-ledger-editor";
-import { loadTimelineMode, saveTimelineMode } from "@/lib/storage";
-import { deleteTodos, restoreTodo, setTodosStatus } from "@/lib/ledger-operations";
+import { loadTimelineMode, saveTimelineMode, type TimelineMode } from "@/lib/storage";
+import { deleteTodos, restoreTodo, setTodosStatus, upsertTodo, upsertWorkRecord } from "@/lib/ledger-operations";
+
+function toLocalIso(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function HomePage() {
-  // 时间轴版本偏好：默认经典版，切换后写入本地，刷新不再回退
-  const [legacyTimeline, setLegacyTimeline] = useState(() => loadTimelineMode() === "classic");
-  const toggleTimelineMode = useCallback(() => {
-    setLegacyTimeline((current) => {
-      const next = !current;
-      saveTimelineMode(next ? "classic" : "adaptive");
-      return next;
-    });
+  // 时间轴版本偏好：默认新版齿标（gear），可随时切回经典版或旧版分轨，刷新保持
+  const [timelineMode, setTimelineMode] = useState<TimelineMode>(() => loadTimelineMode());
+  const chooseTimelineMode = useCallback((next: TimelineMode) => {
+    setTimelineMode(next);
+    saveTimelineMode(next);
   }, []);
   const {
     events, todos, memos, customTags, isInitialized, cloudEnabled, isOnline,
@@ -107,6 +110,46 @@ export default function HomePage() {
     setSelectedTodoIds(new Set());
     setTodoSelectionMode(false);
   }, [selectedTodoIds, todos, events, setData]);
+
+  // 新版时间轴快捷操作回调（全部经 ledger-operations 落盘，支持 Ctrl+Z 撤销与 Gist 同步）
+  const handleMoveEvent = useCallback((event: EventItem, newStartMs: number, newEndMs: number) => {
+    const updated: EventItem = {
+      ...event,
+      startTime: toLocalIso(newStartMs),
+      endTime: toLocalIso(newEndMs),
+      updatedAt: new Date().toISOString(),
+    };
+    setData(upsertWorkRecord({ events, todos }, updated, event.linkedTodoIds?.[0] ?? null));
+  }, [events, todos, setData]);
+
+  const handleMoveTodo = useCallback((todo: TodoItem, newStartMs: number, newEndMs: number) => {
+    const updated: TodoItem = {
+      ...todo,
+      startTime: toLocalIso(newStartMs),
+      dueDate: todo.dueDate ? toLocalIso(newEndMs) : todo.dueDate,
+      updatedAt: new Date().toISOString(),
+    };
+    setData(upsertTodo({ events, todos }, updated));
+  }, [events, todos, setData]);
+
+  const handleCompleteTodo = useCallback((todo: TodoItem) => {
+    setData(setTodosStatus({ events, todos }, new Set([todo.id]), "completed", new Date().toISOString()));
+  }, [events, todos, setData]);
+
+  const handleQuickCreateAt = useCallback((startMs: number, kind: "event" | "todo") => {
+    if (kind === "event") {
+      setShowWorkRecordPanel(true);
+    } else {
+      setTaskDraft({
+        title: "",
+        startTime: toLocalIso(startMs),
+        dueDate: toLocalIso(startMs + 60 * 60_000),
+        priority: "medium",
+        tags: [],
+      });
+      setShowTaskFormPanel(true);
+    }
+  }, [setShowWorkRecordPanel, setTaskDraft, setShowTaskFormPanel]);
 
   // 键盘快捷键
   useKeyboardShortcuts({
@@ -186,14 +229,26 @@ export default function HomePage() {
                     >
                       ↩ 撤销
                     </button>
-                    <button type="button" className="timeline-version-toggle" aria-pressed={legacyTimeline}
-                      aria-label={legacyTimeline ? "切换到新版时间轴" : "切换到旧版时间轴"}
-                      onClick={toggleTimelineMode}>
-                      {legacyTimeline ? "体验新版 ↗" : "返回经典版 ↗"}
-                    </button>
+                    <div className="timeline-mode-switch" role="group" aria-label="时间轴版本切换">
+                      <button type="button" aria-pressed={timelineMode === "gear"} onClick={() => chooseTimelineMode("gear")}>新版齿标</button>
+                      <button type="button" aria-pressed={timelineMode === "classic"} onClick={() => chooseTimelineMode("classic")}>经典版</button>
+                      <button type="button" aria-pressed={timelineMode === "adaptive"} onClick={() => chooseTimelineMode("adaptive")}>分轨版</button>
+                    </div>
                   </div>
                 </div>
-                <TimelineSwitcher legacy={legacyTimeline} events={events} todos={todos} onEventClick={setEditingEvent} onTodoClick={setEditingTodo} />
+                <TimelineSwitcher
+                  mode={timelineMode}
+                  events={events}
+                  todos={todos}
+                  onEventClick={setEditingEvent}
+                  onTodoClick={setEditingTodo}
+                  onMoveEvent={handleMoveEvent}
+                  onMoveTodo={handleMoveTodo}
+                  onCompleteTodo={handleCompleteTodo}
+                  onDeleteEvent={handleDeleteEvent}
+                  onDeleteTodo={handleDeleteTodo}
+                  onQuickCreateAt={handleQuickCreateAt}
+                />
               </article>
             </section>
 

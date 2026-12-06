@@ -6,6 +6,7 @@
  *   styles/layout.css      页面骨架、header、面板、通用布局
  *   styles/timeline.css    自适应时间轴
  *   styles/legacy-timeline.css  旧版时间轴（本地开发中）
+ *   styles/gear-timeline.css    新版齿标连续缩放时间轴
  *   styles/components.css  通用组件、日历、待办
  *   styles/modal.css       弹窗及表单
  *   styles/workspace.css   首页、统计、批量操作、备份提醒
@@ -19,6 +20,7 @@
 @import "../styles/layout.css";
 @import "../styles/timeline.css";
 @import "../styles/legacy-timeline.css";
+@import "../styles/gear-timeline.css";
 @import "../styles/components.css";
 @import "../styles/modal.css";
 @import "../styles/workspace.css";
