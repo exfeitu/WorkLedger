@@ -711,20 +711,28 @@
   flex-shrink: 0;
 }
 
+.gt-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 .gt-card-title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   overflow-wrap: anywhere;
-  line-height: 1.35;
+  line-height: 1.38;
+  flex-shrink: 0;
 }
 
-.gt-card.is-spacious .gt-card-title {
+.gt-card:not(.is-spacious) .gt-card-title {
+  display: -webkit-box;
   -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .gt-card-note {
@@ -732,15 +740,8 @@
   font-size: 11px;
   color: var(--muted);
   line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   overflow-wrap: anywhere;
-}
-
-.gt-card.is-spacious .gt-card-note {
-  -webkit-line-clamp: 4;
+  overflow: hidden;
 }
 
 /* Overflow Capsule (+N) */

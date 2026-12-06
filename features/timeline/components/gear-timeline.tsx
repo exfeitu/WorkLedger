@@ -994,8 +994,10 @@ export function GearTimeline({
                             <span className="gt-card-time">{fmtClock(entry.startMs)}–{fmtClock(entry.endMs)}</span>
                             {entry.tags[0] && <span className="gt-card-tag">{entry.tags[0]}</span>}
                           </div>
-                          <div className="gt-card-title">{entry.title}</div>
-                          {showNote && <p className="gt-card-note">{entry.notes}</p>}
+                          <div className="gt-card-body">
+                            <div className="gt-card-title">{entry.title}</div>
+                            {showNote && <p className="gt-card-note">{entry.notes}</p>}
+                          </div>
                         </>
                       )}
                       {lod === "compact" && (
@@ -1004,8 +1006,10 @@ export function GearTimeline({
                             <span className="gt-card-time">{fmtClock(entry.startMs)} · {fmtDuration(entry.endMs - entry.startMs)}</span>
                             {width >= 86 && entry.tags[0] && <span className="gt-card-tag">{entry.tags[0]}</span>}
                           </div>
-                          <div className="gt-card-title">{entry.title}</div>
-                          {isSpacious && entry.notes && <p className="gt-card-note">{entry.notes}</p>}
+                          <div className="gt-card-body">
+                            <div className="gt-card-title">{entry.title}</div>
+                            {isSpacious && entry.notes && <p className="gt-card-note">{entry.notes}</p>}
+                          </div>
                         </>
                       )}
                     </div>
