@@ -306,23 +306,12 @@ export function GearTimeline({
     [visibleIntraday, maxLanes],
   );
 
-  // Compact, well-proportioned horizontal lane heights (solo cards stay comfortable 156px instead of stretching across empty void!)
-  const isMacroScale = pxPerHour < 22;
+  // 桌面横向画布保持统一固定高度，避免跨天平移或有无卡片时页面上下跳动；
+  // 卡片自身仍按并发数封顶高度（单卡 156px / 双卡 134px / 三卡 106px），不强行撑满空白区域。
   const laneGap = isVertical ? 8 : 10;
   const topPad = 14;
-  const overflowRowH = overflowGroups.length > 0 ? 36 : 0;
-
-  const horizontalCanvasHeight = useMemo(() => {
-    if (isVertical) return 460;
-    if (isMacroScale) {
-      const lanes = Math.max(1, usedLanes);
-      return topPad + lanes * 36 + overflowRowH + 20;
-    }
-    const baseByLanes = usedLanes <= 1 ? 158 : usedLanes === 2 ? 278 : 330;
-    return topPad + baseByLanes + overflowRowH + 18;
-  }, [isVertical, isMacroScale, usedLanes, overflowRowH]);
-
-  const totalTrackH = Math.max(120, horizontalCanvasHeight - topPad - overflowRowH - 18);
+  const horizontalCanvasHeight = isVertical ? 460 : 386;
+  const totalTrackH = 330;
 
   // Visible day indices for ruler & grid rendering
   const originMs = todayStartMs + GEAR_CORE_START_H * GEAR_HOUR_MS;
