@@ -477,12 +477,19 @@
 /* Pure Card Canvas */
 .gt-canvas {
   position: relative;
-  flex: 1;
+  flex: none;
+  min-height: 386px;
   overflow: hidden;
   cursor: grab;
   user-select: none;
   touch-action: none;
   background: linear-gradient(180deg, #ffffff 0%, #f8fcf8 100%);
+}
+
+.gt-frame.is-vertical .gt-canvas {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 
 .gt-canvas.is-panning {
