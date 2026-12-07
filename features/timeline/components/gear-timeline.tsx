@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { EventItem, TodoItem } from "@/types";
+import type { TimelineMode } from "@/lib/storage";
 import { TimelineDetailPanel, type TimelineSelection } from "./timeline-detail-panel";
 import { TimelinePopover } from "./timeline-popover";
 import { PRIORITY_COLORS, PRIORITY_LABEL } from "@/lib/timeline-adaptive";
@@ -40,6 +41,11 @@ type Props = {
   onDeleteEvent?: (id: string) => void;
   onDeleteTodo?: (id: string) => void;
   onQuickCreateAt?: (startMs: number, kind: "event" | "todo") => void;
+  headerLeft?: ReactNode;
+  canUndo?: boolean;
+  onUndo?: () => void;
+  timelineMode?: TimelineMode;
+  onChangeTimelineMode?: (mode: TimelineMode) => void;
 };
 
 type TooltipState = { entry: GearTimelineEntry; x: number; y: number } | null;
@@ -84,6 +90,11 @@ export function GearTimeline({
   onDeleteEvent,
   onDeleteTodo,
   onQuickCreateAt,
+  headerLeft,
+  canUndo,
+  onUndo,
+  timelineMode = "gear",
+  onChangeTimelineMode,
 }: Props) {
   const [now, setNow] = useState(() => Date.now());
   const todayStartMs = useMemo(() => startOfLocalDayMs(now), [now]);
@@ -102,6 +113,7 @@ export function GearTimeline({
   const [tooltip, setTooltip] = useState<TooltipState>(null);
   const [overflowPop, setOverflowPop] = useState<OverflowPopState>(null);
   const [quickMenu, setQuickMenu] = useState<QuickMenuState>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [liftedDrag, setLiftedDrag] = useState<{ entryId: string; startMs: number; endMs: number } | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -216,12 +228,14 @@ export function GearTimeline({
         setSelection(null);
         setQuickMenu(null);
         setOverflowPop(null);
+        setMoreMenuOpen(false);
       }
     };
     const onGlobalClick = (ev: MouseEvent) => {
       const target = ev.target as HTMLElement | null;
       if (!target?.closest(".gt-quick-menu")) setQuickMenu(null);
       if (!target?.closest(".gt-overflow-pop, .gt-overflow-btn")) setOverflowPop(null);
+      if (!target?.closest(".gt-more-wrap")) setMoreMenuOpen(false);
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("click", onGlobalClick);
@@ -517,8 +531,6 @@ export function GearTimeline({
   }, [posToMs, axisSize, foldConfig]);
 
   const totalSpanHours = (viewEndMs - viewStartMs) / GEAR_HOUR_MS;
-  const spanLabel = totalSpanHours < 22 ? `${totalSpanHours.toFixed(1)}h` : `${(totalSpanHours / 24).toFixed(1)}天`;
-  const zoomPct = Math.round((pxPerHour / GEAR_BASE_PPH) * 100);
   const nowPos = msToPos(now);
   const showDetail = selection !== null && (
     selection.kind === "todo" ? todos.some(t => t.id === selection.id) : events.some(e => e.id === selection.id)
@@ -633,69 +645,159 @@ export function GearTimeline({
 
   const midDayMs = startOfLocalDayMs(posToMs(axisSize / 2));
 
+  // Precompute downward speech-bubble callouts for very short-duration cards in day/detailed horizontal view
+  const shortCallouts: {
+    entry: GearTimelineEntry;
+    anchorX: number;
+    stemTop: number;
+    stemHeight: number;
+    bubbleLeft: number;
+    bubbleTop: number;
+    pointerX: number;
+    prioColor: string;
+  }[] = [];
+
+  if (!isVertical && pxPerHour >= 48) {
+    const bubbleW = 184;
+    const bubbleH = 66;
+    const rowEnds = [-Infinity, -Infinity];
+    for (const { entry, laneIdx, localLanes } of placed) {
+      const rawStart = msToPos(entry.startMs);
+      const rawEnd = msToPos(entry.endMs);
+      const rawSpan = rawEnd - rawStart;
+      const lod = getGearLodTier(rawSpan, false);
+      if (lod !== "bar" && lod !== "micro") continue;
+
+      const visualSpan = lod === "micro" ? Math.max(5, rawSpan) : Math.max(14, rawSpan - 2);
+      const naturalSlotH = (totalTrackH - (localLanes - 1) * laneGap) / localLanes;
+      const maxCapH = localLanes === 1 ? 156 : localLanes === 2 ? 134 : 106;
+      const slotH = Math.min(maxCapH, naturalSlotH);
+      const cardBottom = topPad + laneIdx * (slotH + laneGap) + slotH;
+      const anchorX = rawStart + visualSpan / 2;
+
+      if (anchorX < 4 || anchorX > axisSize - 4) continue;
+      const desiredLeft = Math.max(8, Math.min(axisSize - bubbleW - 8, anchorX - 28));
+      const rowIdx = rowEnds.findIndex(endX => endX <= desiredLeft - 8);
+      if (rowIdx === -1) continue;
+
+      const bubbleTop = cardBottom + 16 + rowIdx * (bubbleH + 12);
+      if (bubbleTop + bubbleH > horizontalCanvasHeight - 6) continue;
+
+      rowEnds[rowIdx] = desiredLeft + bubbleW;
+      shortCallouts.push({
+        entry,
+        anchorX,
+        stemTop: cardBottom,
+        stemHeight: Math.max(10, bubbleTop - cardBottom - 4),
+        bubbleLeft: desiredLeft,
+        bubbleTop,
+        pointerX: Math.max(14, Math.min(bubbleW - 14, anchorX - desiredLeft)),
+        prioColor: entry.kind === "event" ? "var(--accent)" : PRIORITY_COLORS[entry.priority],
+      });
+    }
+  }
+
   return (
     <div className="gt-root" data-timeline-version="gear">
-      {/* Toolbar */}
+      {/* Minimal Single-Row Header */}
       <div className="gt-toolbar">
         <div className="gt-toolbar-group">
-          <div className="gt-seg" role="tablist" aria-label="类型过滤">
+          {headerLeft && <div className="gt-title-wrap">{headerLeft}</div>}
+          <div className="gt-filter-tabs" role="tablist" aria-label="类型过滤">
             <button type="button" className={filterMode === "all" ? "is-active" : ""} onClick={() => setFilterMode("all")}>全部</button>
             <button type="button" className={filterMode === "todo" ? "is-active" : ""} onClick={() => setFilterMode("todo")}>待办</button>
             <button type="button" className={filterMode === "event" ? "is-active" : ""} onClick={() => setFilterMode("event")}>记录</button>
           </div>
-          <span className="gt-scale-pill">{spanLabel} · {Math.round(pxPerHour)}px/h</span>
         </div>
 
         <div className="gt-toolbar-group">
-          <div className="gt-seg gt-hide-mobile" role="group" aria-label="视野快捷档">
-            {[
-              { label: "半天", hours: 8 },
-              { label: "1天", hours: 14 },
-              { label: "3天", hours: 42 },
-              { label: "1周", hours: 168 },
-              { label: "半月+", hours: 480 },
-            ].map(preset => {
-              const ratio = totalSpanHours / preset.hours;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  className={ratio >= 0.72 && ratio <= 1.38 ? "is-active" : ""}
-                  onClick={() => applyPresetHours(preset.hours)}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+          <div className="gt-seg gt-hide-mobile" role="group" aria-label="视图尺度">
+            <button
+              type="button"
+              className={totalSpanHours <= 36 ? "is-active" : ""}
+              onClick={() => applyPresetHours(14)}
+            >
+              日
+            </button>
+            <button
+              type="button"
+              className={totalSpanHours > 36 ? "is-active" : ""}
+              onClick={() => applyPresetHours(168)}
+            >
+              周
+            </button>
           </div>
-
-          <div className="gt-stepper">
-            <button type="button" aria-label="缩小时间轴" onClick={() => zoomAtPos(axisSize / 2, 1 / 1.35)}>−</button>
-            <span>{zoomPct}%</span>
-            <button type="button" aria-label="放大时间轴" onClick={() => zoomAtPos(axisSize / 2, 1.35)}>＋</button>
-          </div>
-
-          <button
-            type="button"
-            className={"gt-btn" + (nightFoldEnabled ? " is-on" : "")}
-            onClick={() => {
-              const centerMs = posToMs(axisSize / 2);
-              const nextEnabled = !nightFoldEnabled;
-              const nextCfg: NightFoldConfig = {
-                ...foldConfig,
-                nightFoldEnabled: nextEnabled,
-                expandedNights: nextEnabled ? expandedNights : new Set(),
-              };
-              setNightFoldEnabled(nextEnabled);
-              if (!nextEnabled) setExpandedNights(new Set());
-              setViewStartMs(worldPxToMs(msToWorldPx(centerMs, nextCfg) - axisSize / 2, nextCfg));
-            }}
-            title="空闲夜间 20:00–08:00 自动折叠，有数据自动撑开"
-          >
-            {nightFoldEnabled ? (foldActive ? "🌙 已折叠夜间" : "🌙 线性态") : "☀️ 全天展开"}
-          </button>
 
           <button type="button" className="gt-btn gt-btn-accent" onClick={jumpToNow}>此刻</button>
+
+          <div className="gt-more-wrap">
+            <button
+              type="button"
+              className="gt-more-btn"
+              aria-label="更多时间轴设置"
+              aria-expanded={moreMenuOpen}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                setMoreMenuOpen(open => !open);
+              }}
+            >
+              ···
+            </button>
+            {moreMenuOpen && (
+              <div className="gt-more-menu" role="menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const centerMs = posToMs(axisSize / 2);
+                    const nextEnabled = !nightFoldEnabled;
+                    const nextCfg: NightFoldConfig = {
+                      ...foldConfig,
+                      nightFoldEnabled: nextEnabled,
+                      expandedNights: nextEnabled ? expandedNights : new Set(),
+                    };
+                    setNightFoldEnabled(nextEnabled);
+                    if (!nextEnabled) setExpandedNights(new Set());
+                    setViewStartMs(worldPxToMs(msToWorldPx(centerMs, nextCfg) - axisSize / 2, nextCfg));
+                    setMoreMenuOpen(false);
+                  }}
+                >
+                  <span>空闲夜间自动折叠</span>
+                  <span>{nightFoldEnabled ? "开" : "关"}</span>
+                </button>
+                {onUndo && (
+                  <button
+                    type="button"
+                    disabled={!canUndo}
+                    onClick={() => {
+                      onUndo();
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <span>↩ 撤销上一步</span>
+                    <span style={{ fontSize: 10, color: "var(--muted)" }}>Ctrl+Z</span>
+                  </button>
+                )}
+                {onChangeTimelineMode && (
+                  <>
+                    <div className="gt-more-sep" />
+                    <div className="gt-more-label">时间轴版本</div>
+                    <button type="button" onClick={() => { onChangeTimelineMode("gear"); setMoreMenuOpen(false); }}>
+                      <span>新版齿标</span>
+                      <span>{timelineMode === "gear" ? "✓" : ""}</span>
+                    </button>
+                    <button type="button" onClick={() => { onChangeTimelineMode("classic"); setMoreMenuOpen(false); }}>
+                      <span>经典版</span>
+                      <span>{timelineMode === "classic" ? "✓" : ""}</span>
+                    </button>
+                    <button type="button" onClick={() => { onChangeTimelineMode("adaptive"); setMoreMenuOpen(false); }}>
+                      <span>分轨版</span>
+                      <span>{timelineMode === "adaptive" ? "✓" : ""}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1014,6 +1116,52 @@ export function GearTimeline({
                   );
                 })}
 
+                {/* Downward Speech-Bubble Callouts for Very Short-Duration Cards */}
+                {shortCallouts.map(callout => {
+                  const isSel = selection?.id === (callout.entry.event?.id ?? callout.entry.todo?.id);
+                  return (
+                    <div key={"co-" + callout.entry.id}>
+                      <div
+                        className="gt-callout-stem"
+                        style={{
+                          left: callout.anchorX,
+                          top: callout.stemTop,
+                          height: callout.stemHeight,
+                          "--prio-color": callout.prioColor,
+                        } as CSSProperties}
+                      />
+                      <button
+                        type="button"
+                        className={`gt-callout-bubble kind-${callout.entry.kind}` + (isSel ? " is-selected" : "")}
+                        style={{
+                          left: callout.bubbleLeft,
+                          top: callout.bubbleTop,
+                          "--pointer-x": `${callout.pointerX}px`,
+                          "--prio-color": callout.prioColor,
+                        } as CSSProperties}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          selectEntry(callout.entry);
+                        }}
+                        onDoubleClick={(ev) => {
+                          ev.stopPropagation();
+                          editEntry(callout.entry);
+                        }}
+                        onMouseEnter={(ev) => setTooltip({ entry: callout.entry, x: ev.clientX, y: ev.clientY })}
+                        onMouseMove={(ev) => setTooltip({ entry: callout.entry, x: ev.clientX, y: ev.clientY })}
+                        onMouseLeave={() => setTooltip(null)}
+                      >
+                        <div className="gt-card-top" style={{ marginBottom: 2 }}>
+                          <span className="gt-card-time">{fmtClock(callout.entry.startMs)} · {fmtDuration(callout.entry.endMs - callout.entry.startMs)}</span>
+                          {callout.entry.tags[0] && <span className="gt-card-tag">{callout.entry.tags[0]}</span>}
+                        </div>
+                        <div className="gt-callout-title">{callout.entry.title}</div>
+                        {callout.entry.notes && <p className="gt-callout-note">{callout.entry.notes}</p>}
+                      </button>
+                    </div>
+                  );
+                })}
+
                 {/* Overflow Capsules (+N) — hover opens automatically, leave closes */}
                 {overflowGroups.map(group => {
                   const style: CSSProperties = isVertical
@@ -1034,18 +1182,6 @@ export function GearTimeline({
                   );
                 })}
               </div>
-            </div>
-          </div>
-
-          {/* Footer legend + Unscheduled Todos Popover */}
-          <div className="gt-footer">
-            <span>滚轮缩放 · 拖拽平移 · 单击预览 · 双击编辑/新建 · 长按卡片拖动改时间</span>
-            <div className="gt-legend">
-              <span><i className="gt-swatch" style={{ background: "#fff", border: "1px solid #4f8f63", borderLeft: "3px solid #4f8f63" }} />工作记录</span>
-              <span><i className="gt-swatch" style={{ background: "#eff8f0", border: "1.5px dashed #d96d82" }} />高优待办</span>
-              <span><i className="gt-swatch" style={{ background: "#eff8f0", border: "1.5px dashed #b88a44" }} />中优待办</span>
-              <span><i className="gt-swatch" style={{ background: "#eff8f0", border: "1.5px dashed #4f8f63" }} />低优待办</span>
-              <span>泳道 {usedLanes}/{maxLanes}{overflowCount > 0 ? `（+${overflowCount}）` : ""}</span>
             </div>
           </div>
 

@@ -208,34 +208,34 @@ export default function HomePage() {
             {/* 时间轴 —— 第一个功能模块，独占全宽 */}
             <section className="grid overview-grid">
               <article className="panel section-card">
-                <div className="section-head section-head-tight">
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <h2>时间轴</h2>
-                    <HelpIcon tips={[
-                      "滚轮缩放自动切换 1 / 3 / 7 / 30 天展示密度。",
-                      "拖拽平移，使用日期和前后按钮跳转时间段。",
-                      "点击待办或工作记录先查看右侧详情，再按需编辑。",
-                      "待办圆点表示时间，颜色表示优先级，外圈表示进行中，勾选表示完成。",
-                      "工作块宽度表示真实时长；周视图看统计，月视图看密度。",
-                    ]} />
-                  </div>
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                    <button
-                      className="ghost-button"
-                      type="button"
-                      onClick={undo}
-                      disabled={!canUndo}
-                      title="撤销上一步 (Ctrl+Z)"
-                    >
-                      ↩ 撤销
-                    </button>
-                    <div className="timeline-mode-switch" role="group" aria-label="时间轴版本切换">
-                      <button type="button" aria-pressed={timelineMode === "gear"} onClick={() => chooseTimelineMode("gear")}>新版齿标</button>
-                      <button type="button" aria-pressed={timelineMode === "classic"} onClick={() => chooseTimelineMode("classic")}>经典版</button>
-                      <button type="button" aria-pressed={timelineMode === "adaptive"} onClick={() => chooseTimelineMode("adaptive")}>分轨版</button>
+                {timelineMode !== "gear" && (
+                  <div className="section-head section-head-tight">
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <h2>时间轴</h2>
+                      <HelpIcon tips={[
+                        "滚轮缩放时间轴，拖拽平移自然跨天。",
+                        "单击卡片预览详情，双击直接编辑，长按卡片可拖动改时间或呼出快捷操作。",
+                        "双击空白处可在对应时刻快速新建，悬停重叠胶囊自动展开。",
+                      ]} />
+                    </div>
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <button
+                        className="ghost-button"
+                        type="button"
+                        onClick={undo}
+                        disabled={!canUndo}
+                        title="撤销上一步 (Ctrl+Z)"
+                      >
+                        ↩ 撤销
+                      </button>
+                      <div className="timeline-mode-switch" role="group" aria-label="时间轴版本切换">
+                        <button type="button" aria-pressed={false} onClick={() => chooseTimelineMode("gear")}>新版齿标</button>
+                        <button type="button" aria-pressed={timelineMode === "classic"} onClick={() => chooseTimelineMode("classic")}>经典版</button>
+                        <button type="button" aria-pressed={timelineMode === "adaptive"} onClick={() => chooseTimelineMode("adaptive")}>分轨版</button>
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
                 <TimelineSwitcher
                   mode={timelineMode}
                   events={events}
@@ -248,6 +248,21 @@ export default function HomePage() {
                   onDeleteEvent={handleDeleteEvent}
                   onDeleteTodo={handleDeleteTodo}
                   onQuickCreateAt={handleQuickCreateAt}
+                  headerLeft={
+                    <>
+                      <h2>时间轴</h2>
+                      <HelpIcon tips={[
+                        "滚轮以光标为锚点无级缩放，拖拽空白处无缝跨天平移。",
+                        "单击卡片查看右侧详情，双击直接编辑，长按卡片拖动改时间或呼出快捷菜单。",
+                        "双击画布空白处可在该时刻快速新建，悬停 +N 重叠胶囊自动展开。",
+                        "绿色实线卡片为工作记录，虚线边框为待办（红=高优、棕=中优、绿=低优）。",
+                      ]} />
+                    </>
+                  }
+                  canUndo={canUndo}
+                  onUndo={undo}
+                  timelineMode={timelineMode}
+                  onChangeTimelineMode={chooseTimelineMode}
                 />
               </article>
             </section>

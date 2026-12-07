@@ -19,7 +19,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
@@ -27,8 +27,203 @@
 .gt-toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.gt-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gt-title-wrap h2 {
+  margin: 0;
+}
+
+.gt-filter-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+}
+
+.gt-filter-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.gt-filter-tabs button:hover {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.gt-filter-tabs button.is-active {
+  color: var(--accent);
+  background: var(--bg-soft);
+  font-weight: 600;
+}
+
+.gt-more-wrap {
+  position: relative;
+}
+
+.gt-more-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.gt-more-btn:hover,
+.gt-more-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+}
+
+.gt-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 176px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(79, 143, 99, 0.3);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(24, 54, 38, 0.16);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gt-more-menu button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gt-more-menu button:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--accent);
+}
+
+.gt-more-menu button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gt-more-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 2px;
+}
+
+.gt-more-label {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 3px 9px 2px;
+}
+
+/* Speech-bubble callout for very short-duration items */
+.gt-callout-stem {
+  position: absolute;
+  width: 1.5px;
+  background: var(--prio-color, var(--accent));
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.gt-callout-bubble {
+  position: absolute;
+  width: 184px;
+  border-radius: 9px;
+  padding: 6px 9px;
+  background: #ffffff;
+  border: 1px solid rgba(79, 143, 99, 0.32);
+  border-left: 3px solid var(--prio-color, var(--accent));
+  box-shadow: 0 4px 12px rgba(24, 54, 38, 0.08);
+  cursor: pointer;
+  z-index: 9;
+  text-align: left;
+  transition: box-shadow 0.14s, border-color 0.14s;
+}
+
+.gt-callout-bubble.kind-todo {
+  background: rgba(239, 248, 240, 0.96);
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.gt-callout-bubble:hover {
+  border-color: var(--accent);
+  box-shadow: 0 8px 18px rgba(79, 143, 99, 0.16);
+  z-index: 15;
+}
+
+.gt-callout-bubble.is-selected {
+  box-shadow: 0 0 0 2px var(--accent), 0 8px 18px rgba(79, 143, 99, 0.2);
+  z-index: 16;
+}
+
+.gt-callout-bubble::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: var(--pointer-x, 18px);
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  border-top: 1px solid rgba(79, 143, 99, 0.32);
+  border-left: 1px solid rgba(79, 143, 99, 0.32);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.gt-callout-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.gt-callout-note {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .gt-scale-pill {
@@ -242,12 +437,12 @@
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-/* Independent Gear Ruler */
+/* Independent Gear Ruler (compact 52px) */
 .gt-ruler {
   position: relative;
-  height: 66px;
+  height: 52px;
   background: linear-gradient(180deg, #f3faf4 0%, #eaf5ec 100%);
-  border-bottom: 1px solid rgba(79, 143, 99, 0.34);
+  border-bottom: 1px solid rgba(79, 143, 99, 0.3);
   flex-shrink: 0;
   user-select: none;
   overflow: hidden;
@@ -272,7 +467,7 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 25px;
+  height: 22px;
   border-bottom: 1px solid rgba(108, 156, 120, 0.14);
   pointer-events: none;
 }
@@ -284,14 +479,14 @@
 .gt-day-header {
   position: absolute;
   top: 0;
-  height: 25px;
+  height: 22px;
   display: flex;
   align-items: center;
   padding-left: 8px;
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
-  border-left: 1px solid rgba(79, 143, 99, 0.32);
+  border-left: 1px solid rgba(79, 143, 99, 0.28);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -303,7 +498,7 @@
 
 .gt-teeth-band {
   position: absolute;
-  top: 25px;
+  top: 22px;
   left: 0;
   right: 0;
   bottom: 0;
@@ -436,7 +631,7 @@
 
 .gt-now-pill {
   position: absolute;
-  top: 28px;
+  top: 23px;
   transform: translateX(-50%);
   background: var(--danger);
   color: #fff;
