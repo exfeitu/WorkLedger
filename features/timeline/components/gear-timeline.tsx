@@ -928,12 +928,10 @@ export function GearTimeline({
                     left = colPadX + laneIdx * (localColW + laneGap);
                     width = localColW;
                   } else {
-                    // Balanced vertical height: solo cards cap cleanly at 156px (never stretching into empty void)
+                    // Balanced vertical height across all zoom levels (no sudden vertical shrinking in macro/micro LOD)
                     const naturalSlotH = (totalTrackH - (localLanes - 1) * laneGap) / localLanes;
                     const maxCapH = localLanes === 1 ? 156 : localLanes === 2 ? 134 : 106;
-                    const slotH = (lod === "bar" || lod === "micro")
-                      ? Math.min(30, naturalSlotH)
-                      : Math.min(maxCapH, naturalSlotH);
+                    const slotH = Math.min(maxCapH, naturalSlotH);
                     left = rawStart;
                     width = visualSpan;
                     height = slotH;
