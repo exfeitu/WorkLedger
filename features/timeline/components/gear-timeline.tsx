@@ -302,8 +302,8 @@ export function GearTimeline({
 
   const maxLanes = isVertical ? 2 : 3;
   const { placed, overflowGroups, usedLanes, overflowCount } = useMemo(
-    () => layoutGearSwimlanes(visibleIntraday, maxLanes),
-    [visibleIntraday, maxLanes],
+    () => layoutGearSwimlanes(visibleIntraday, maxLanes, { pxPerHour, vertical: isVertical, minGapPx: 6 }),
+    [visibleIntraday, maxLanes, pxPerHour, isVertical],
   );
 
   // 桌面横向画布保持统一固定高度，避免跨天平移或有无卡片时页面上下跳动；

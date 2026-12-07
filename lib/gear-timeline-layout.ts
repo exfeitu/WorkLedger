@@ -230,9 +230,16 @@ export function getGearLodTier(primarySizePx: number, vertical: boolean): GearLo
   return "micro";
 }
 
+export type SwimlaneLayoutOptions = {
+  pxPerHour?: number;
+  vertical?: boolean;
+  minGapPx?: number;
+};
+
 export function layoutGearSwimlanes(
   items: GearTimelineEntry[],
   maxLanes: number,
+  options?: SwimlaneLayoutOptions,
 ): {
   placed: GearPlacedEntry[];
   overflowGroups: GearOverflowGroup[];
@@ -246,30 +253,49 @@ export function layoutGearSwimlanes(
     return (b.endMs - b.startMs) - (a.endMs - a.startMs);
   });
 
+  const pph = options?.pxPerHour;
+  const vertical = options?.vertical ?? false;
+  const minGapPx = options?.minGapPx ?? 6;
+
+  // Compute visual end timestamp accounting for minimum rendered box width + breathing gap
+  // so closely packed cards automatically stagger vertically into separate lanes when zoomed out.
+  const effectiveEndOf = (entry: GearTimelineEntry): number => {
+    if (!pph || pph <= 0) return entry.endMs;
+    const rawSpanPx = ((entry.endMs - entry.startMs) / GEAR_HOUR_MS) * pph;
+    const lod = getGearLodTier(rawSpanPx, vertical);
+    const minVisualPx = lod === "micro" ? 6 : 14;
+    const occupiedPx = Math.max(rawSpanPx, minVisualPx) + minGapPx;
+    return Math.max(entry.endMs, entry.startMs + (occupiedPx / pph) * GEAR_HOUR_MS);
+  };
+
   const laneEnds = Array<number>(maxLanes).fill(-Infinity);
   const placed: GearPlacedEntry[] = [];
+  const placedEndMs = new Map<string, number>();
   const overflowRaw: GearTimelineEntry[] = [];
 
   for (const entry of sorted) {
+    const effEnd = effectiveEndOf(entry);
     const laneIdx = laneEnds.findIndex(endTime => endTime <= entry.startMs);
     if (laneIdx === -1) {
       overflowRaw.push(entry);
     } else {
-      laneEnds[laneIdx] = entry.endMs;
+      laneEnds[laneIdx] = effEnd;
+      placedEndMs.set(entry.id, effEnd);
       placed.push({ entry, laneIdx, localLanes: 1 });
     }
   }
 
-  // Compute local concurrency clusters so uncrowded cards expand cleanly without stretching solo cards awkwardly
+  // Compute local concurrency clusters using visual occupied spans so staggered cards align cleanly
   const clusters: { items: GearPlacedEntry[]; maxEndMs: number; maxLane: number }[] = [];
   for (const item of placed) {
+    const effEnd = placedEndMs.get(item.entry.id) ?? item.entry.endMs;
     const last = clusters[clusters.length - 1];
     if (last && item.entry.startMs < last.maxEndMs) {
       last.items.push(item);
-      last.maxEndMs = Math.max(last.maxEndMs, item.entry.endMs);
+      last.maxEndMs = Math.max(last.maxEndMs, effEnd);
       last.maxLane = Math.max(last.maxLane, item.laneIdx);
     } else {
-      clusters.push({ items: [item], maxEndMs: item.entry.endMs, maxLane: item.laneIdx });
+      clusters.push({ items: [item], maxEndMs: effEnd, maxLane: item.laneIdx });
     }
   }
   for (const cluster of clusters) {
