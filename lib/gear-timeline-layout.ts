@@ -339,11 +339,10 @@ export function layoutGearSwimlanes(
   return { placed, overflowGroups, usedLanes, overflowCount: overflowRaw.length };
 }
 
-export type GearWaveDot = {
+export type GearWaveNeedle = {
   id: string;
   x: number;
-  y: number;
-  size: "sm" | "md" | "lg";
+  height: number;
   variant: "ev" | "todo" | "todo-hi";
   entry: GearTimelineEntry;
 };
@@ -369,7 +368,7 @@ export type GearWaveHeatmap = {
   mainAreaD: string;
   mainStrokeD: string;
   strokeStops: GearWaveStop[];
-  dots: GearWaveDot[];
+  needles: GearWaveNeedle[];
   clusters: GearWaveCluster[];
   height: number;
 };
@@ -447,7 +446,7 @@ export function buildGearWaveHeatmap(
       mainAreaD: "",
       mainStrokeD: "",
       strokeStops: [],
-      dots: [],
+      needles: [],
       clusters: [],
       height,
     };
@@ -511,40 +510,37 @@ export function buildGearWaveHeatmap(
     return mainPoints[idx]?.y ?? baseY;
   };
 
-  // Build organic time-positioned star dots inside the wave body
+  // Build precision vertical hairline needles inside the wave silhouette:
+  // 1 needle = 1 item, height reflects duration, color distinguishes events vs todos.
   const visibleItems = positioned
     .filter(item => item.midX >= 2 && item.midX <= safeW - 2)
     .sort((a, b) => a.midX - b.midX);
 
-  const dots: GearWaveDot[] = [];
+  const needles: GearWaveNeedle[] = [];
   for (const item of visibleItems) {
-    const mins = (item.entry.endMs - item.entry.startMs) / 60_000;
-    const size: GearWaveDot["size"] = mins >= 120 ? "lg" : mins >= 30 ? "md" : "sm";
-    const variant: GearWaveDot["variant"] =
+    const variant: GearWaveNeedle["variant"] =
       item.entry.kind === "event"
         ? "ev"
         : item.entry.priority === "high"
           ? "todo-hi"
           : "todo";
 
-    const ridgeY = sampleRidgeY(item.midX);
-    const minDotY = Math.max(6, ridgeY + 3.5);
-    const maxDotY = height - 4.5;
-    let y = Math.min(maxDotY, Math.max(minDotY, ridgeY + (maxDotY - ridgeY) * 0.45));
-
-    // Gently stagger vertically if another dot sits within 8px horizontally
-    const nearbyCount = dots.filter(d => Math.abs(d.x - item.midX) < 8).length;
-    if (nearbyCount > 0) {
-      const spanY = Math.max(4, maxDotY - minDotY);
-      const frac = ((nearbyCount % 3) + 0.5) / 3;
-      y = minDotY + spanY * frac;
+    // Nudge slightly if another needle occupies the exact same x so simultaneous items stay countable
+    let x = item.midX;
+    const prevNeedle = needles[needles.length - 1];
+    if (prevNeedle && Math.abs(x - prevNeedle.x) < 3.4) {
+      x = Math.min(safeW - 2, prevNeedle.x + 3.4);
     }
 
-    dots.push({
+    const ridgeY = sampleRidgeY(x);
+    const maxUnderWave = Math.max(8, Math.min(height - 6, Math.round(height - ridgeY - 1)));
+    const durationRatio = Math.min(1, item.durationHours / 3.5);
+    const needleH = Math.round(Math.max(7, Math.min(maxUnderWave, 7 + durationRatio * (maxUnderWave - 7))));
+
+    needles.push({
       id: item.entry.id,
-      x: item.midX,
-      y,
-      size,
+      x,
+      height: needleH,
       variant,
       entry: item.entry,
     });
@@ -593,7 +589,7 @@ export function buildGearWaveHeatmap(
     mainAreaD,
     mainStrokeD,
     strokeStops,
-    dots,
+    needles,
     clusters,
     height,
   };

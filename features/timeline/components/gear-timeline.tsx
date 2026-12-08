@@ -1256,11 +1256,11 @@ export function GearTimeline({
                           strokeLinecap="round"
                         />
                       </svg>
-                      {waveHeatmap.dots.map(dot => (
+                      {waveHeatmap.needles.map(needle => (
                         <span
-                          key={"wd-" + dot.id}
-                          className={`gt-wave-dot size-${dot.size} var-${dot.variant}`}
-                          style={{ left: dot.x, top: dot.y }}
+                          key={"wn-" + needle.id}
+                          className={`gt-wave-needle var-${needle.variant}`}
+                          style={{ left: needle.x, height: needle.height }}
                         />
                       ))}
                       {waveHeatmap.clusters.map(cluster => (

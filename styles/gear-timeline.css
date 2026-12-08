@@ -530,32 +530,27 @@
   pointer-events: none;
 }
 
-.gt-wave-dot {
+.gt-wave-needle {
   position: absolute;
-  border-radius: 999px;
-  transform: translate(-50%, -50%);
+  bottom: 1px;
+  width: 2.2px;
+  border-radius: 2px 2px 0 0;
+  transform: translateX(-50%);
   pointer-events: none;
   z-index: 3;
 }
 
-.gt-wave-dot.size-sm { width: 4px; height: 4px; }
-.gt-wave-dot.size-md { width: 5.5px; height: 5.5px; }
-.gt-wave-dot.size-lg { width: 7.5px; height: 7.5px; }
-
-.gt-wave-dot.var-ev {
-  background: #1f6438;
-  box-shadow: 0 0 0 1.2px rgba(255, 255, 255, 0.85);
+.gt-wave-needle.var-ev {
+  background: rgba(31, 98, 56, 0.76);
 }
 
-.gt-wave-dot.var-todo {
-  background: #fff;
-  border: 1.5px solid var(--danger);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.78);
+.gt-wave-needle.var-todo {
+  background: rgba(217, 109, 130, 0.86);
 }
 
-.gt-wave-dot.var-todo-hi {
+.gt-wave-needle.var-todo-hi {
   background: var(--danger);
-  box-shadow: 0 0 0 1.4px #fff, 0 0 7px rgba(217, 109, 130, 0.72);
+  box-shadow: 0 0 5px rgba(217, 109, 130, 0.55);
 }
 
 .gt-wave-hit {
