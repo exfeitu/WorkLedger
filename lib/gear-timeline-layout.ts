@@ -338,3 +338,263 @@ export function layoutGearSwimlanes(
   const usedLanes = placed.reduce((max, p) => Math.max(max, p.laneIdx + 1), 0);
   return { placed, overflowGroups, usedLanes, overflowCount: overflowRaw.length };
 }
+
+export type GearWaveDot = {
+  id: string;
+  x: number;
+  y: number;
+  size: "sm" | "md" | "lg";
+  variant: "ev" | "todo" | "todo-hi";
+  entry: GearTimelineEntry;
+};
+
+export type GearWaveCluster = {
+  id: string;
+  left: number;
+  width: number;
+  centerX: number;
+  startMs: number;
+  endMs: number;
+  totalDurationMs: number;
+  entries: GearTimelineEntry[];
+};
+
+export type GearWaveStop = {
+  offsetPct: number;
+  color: string;
+};
+
+export type GearWaveHeatmap = {
+  backAreaD: string;
+  mainAreaD: string;
+  mainStrokeD: string;
+  strokeStops: GearWaveStop[];
+  dots: GearWaveDot[];
+  clusters: GearWaveCluster[];
+  height: number;
+};
+
+function buildSmoothWavePath(
+  points: { x: number; y: number }[],
+  minY: number,
+  baseY: number,
+  closeArea: boolean,
+): string {
+  if (points.length === 0) return "";
+  const clampY = (y: number) => Math.max(minY, Math.min(baseY, y));
+  const parts: string[] = [`M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
+    parts.push(
+      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`,
+    );
+  }
+  if (closeArea) {
+    const last = points[points.length - 1];
+    parts.push(`L ${last.x.toFixed(1)} ${(baseY + 1).toFixed(1)}`);
+    parts.push(`L ${points[0].x.toFixed(1)} ${(baseY + 1).toFixed(1)}`);
+    parts.push("Z");
+  }
+  return parts.join(" ");
+}
+
+function heatStrokeColor(intensity: number): string {
+  if (intensity >= 0.72) return "#195632";
+  if (intensity >= 0.45) return "#2e7c49";
+  if (intensity >= 0.2) return "#4f9d68";
+  return "#79bf8d";
+}
+
+/**
+ * Computes the A2+ organic double-layer wave heatmap, time-positioned star dots
+ * (sized by duration, colored by event/todo status), and clickable peak clusters
+ * for the horizontal gear ruler's teeth band.
+ */
+export function buildGearWaveHeatmap(
+  entries: GearTimelineEntry[],
+  axisSize: number,
+  height: number,
+  pxPerHour: number,
+  msToPos: (ms: number) => number,
+): GearWaveHeatmap {
+  const safeW = Math.max(120, Math.round(axisSize));
+  const baseY = height - 1;
+  const minY = 3;
+
+  // Include entries slightly outside the viewport so waves enter/exit edges smoothly
+  const marginPx = 72;
+  const positioned = entries
+    .map(entry => {
+      const startX = msToPos(entry.startMs);
+      const endX = msToPos(entry.endMs);
+      const midX = (startX + endX) / 2;
+      const spanPx = Math.max(2, endX - startX);
+      const durationHours = Math.max(0.08, (entry.endMs - entry.startMs) / GEAR_HOUR_MS);
+      return { entry, startX, endX, midX, spanPx, durationHours };
+    })
+    .filter(item => item.endX >= -marginPx && item.startX <= safeW + marginPx);
+
+  if (positioned.length === 0) {
+    return {
+      backAreaD: "",
+      mainAreaD: "",
+      mainStrokeD: "",
+      strokeStops: [],
+      dots: [],
+      clusters: [],
+      height,
+    };
+  }
+
+  const stepPx = 8;
+  const sampleCount = Math.max(24, Math.ceil(safeW / stepPx));
+  const mainPoints: { x: number; y: number }[] = [];
+  const backPoints: { x: number; y: number }[] = [];
+  const intensities: number[] = [];
+
+  for (let i = 0; i <= sampleCount; i++) {
+    const x = i === sampleCount ? safeW : (i / sampleCount) * safeW;
+    let mainVal = 0;
+    let backVal = 0;
+
+    for (const item of positioned) {
+      const dx = x - item.midX;
+      const sigma = Math.max(11, Math.min(34, item.spanPx * 0.48 + 11));
+      if (Math.abs(dx) > sigma * 3.4) continue;
+      const gaussMain = Math.exp(-(dx * dx) / (2 * sigma * sigma));
+      const sigmaBack = sigma * 1.28;
+      const gaussBack = Math.exp(-(dx * dx) / (2 * sigmaBack * sigmaBack));
+
+      const mainWeight = 0.56 + Math.min(1.65, item.durationHours * 0.42);
+      const backWeight = 0.65 + Math.min(2.1, item.durationHours * 0.55);
+      mainVal += gaussMain * mainWeight;
+      backVal += gaussBack * backWeight;
+    }
+
+    const normMain = mainVal < 0.025 ? 0 : 1 - Math.exp(-mainVal / 1.75);
+    const normBack = backVal < 0.02 ? 0 : 1 - Math.exp(-backVal / 1.55);
+    intensities.push(normMain);
+
+    const maxMainRise = height - 7;
+    const maxBackRise = height - 4;
+    mainPoints.push({ x, y: baseY - normMain * maxMainRise });
+    backPoints.push({ x, y: baseY - normBack * maxBackRise });
+  }
+
+  const mainAreaD = buildSmoothWavePath(mainPoints, minY, baseY, true);
+  const mainStrokeD = buildSmoothWavePath(mainPoints, minY, baseY, false);
+  const backAreaD = buildSmoothWavePath(backPoints, minY - 1, baseY, true);
+
+  // Sample horizontal heat-spectrum gradient stops along the wave stroke
+  const stopCount = 12;
+  const strokeStops: GearWaveStop[] = [];
+  for (let s = 0; s <= stopCount; s++) {
+    const frac = s / stopCount;
+    const idx = Math.min(intensities.length - 1, Math.round(frac * (intensities.length - 1)));
+    strokeStops.push({
+      offsetPct: Math.round(frac * 100),
+      color: heatStrokeColor(intensities[idx]),
+    });
+  }
+
+  // Helper to sample ridge Y at any X
+  const sampleRidgeY = (x: number) => {
+    const frac = Math.max(0, Math.min(1, x / safeW));
+    const idx = Math.min(mainPoints.length - 1, Math.round(frac * (mainPoints.length - 1)));
+    return mainPoints[idx]?.y ?? baseY;
+  };
+
+  // Build organic time-positioned star dots inside the wave body
+  const visibleItems = positioned
+    .filter(item => item.midX >= 2 && item.midX <= safeW - 2)
+    .sort((a, b) => a.midX - b.midX);
+
+  const dots: GearWaveDot[] = [];
+  for (const item of visibleItems) {
+    const mins = (item.entry.endMs - item.entry.startMs) / 60_000;
+    const size: GearWaveDot["size"] = mins >= 120 ? "lg" : mins >= 30 ? "md" : "sm";
+    const variant: GearWaveDot["variant"] =
+      item.entry.kind === "event"
+        ? "ev"
+        : item.entry.priority === "high"
+          ? "todo-hi"
+          : "todo";
+
+    const ridgeY = sampleRidgeY(item.midX);
+    const minDotY = Math.max(6, ridgeY + 3.5);
+    const maxDotY = height - 4.5;
+    let y = Math.min(maxDotY, Math.max(minDotY, ridgeY + (maxDotY - ridgeY) * 0.45));
+
+    // Gently stagger vertically if another dot sits within 8px horizontally
+    const nearbyCount = dots.filter(d => Math.abs(d.x - item.midX) < 8).length;
+    if (nearbyCount > 0) {
+      const spanY = Math.max(4, maxDotY - minDotY);
+      const frac = ((nearbyCount % 3) + 0.5) / 3;
+      y = minDotY + spanY * frac;
+    }
+
+    dots.push({
+      id: item.entry.id,
+      x: item.midX,
+      y,
+      size,
+      variant,
+      entry: item.entry,
+    });
+  }
+
+  // Build clickable peak clusters (by local day when zoomed out, or by contiguous gap <= 42px when zoomed in)
+  const clusters: GearWaveCluster[] = [];
+  const groupByDay = pxPerHour < 20;
+
+  for (const item of visibleItems) {
+    const itemDay = startOfLocalDayMs(item.entry.startMs);
+    const last = clusters[clusters.length - 1];
+    const canMerge =
+      last &&
+      (groupByDay
+        ? startOfLocalDayMs(last.entries[0].startMs) === itemDay
+        : item.startX <= last.left + last.width + 38);
+
+    if (canMerge && last) {
+      const rightEdge = Math.max(last.left + last.width, item.endX);
+      last.left = Math.min(last.left, item.startX);
+      last.width = Math.max(28, rightEdge - last.left);
+      last.centerX = last.left + last.width / 2;
+      last.startMs = Math.min(last.startMs, item.entry.startMs);
+      last.endMs = Math.max(last.endMs, item.entry.endMs);
+      last.totalDurationMs += Math.max(60_000, item.entry.endMs - item.entry.startMs);
+      last.entries.push(item.entry);
+    } else {
+      const rawW = Math.max(28, item.endX - item.startX);
+      const left = Math.max(0, Math.min(safeW - rawW, item.midX - rawW / 2));
+      clusters.push({
+        id: "wc-" + item.entry.id,
+        left,
+        width: rawW,
+        centerX: left + rawW / 2,
+        startMs: item.entry.startMs,
+        endMs: item.entry.endMs,
+        totalDurationMs: Math.max(60_000, item.entry.endMs - item.entry.startMs),
+        entries: [item.entry],
+      });
+    }
+  }
+
+  return {
+    backAreaD,
+    mainAreaD,
+    mainStrokeD,
+    strokeStops,
+    dots,
+    clusters,
+    height,
+  };
+}

@@ -15,6 +15,7 @@ import {
   GEAR_MAX_PPH,
   GEAR_MIN_PPH,
   buildGearEntries,
+  buildGearWaveHeatmap,
   collectOccupiedNights,
   getGearLodTier,
   isNightFoldActive,
@@ -25,6 +26,7 @@ import {
   worldPxToMs,
   type GearOverflowGroup,
   type GearTimelineEntry,
+  type GearWaveCluster,
   type NightFoldConfig,
 } from "@/lib/gear-timeline-layout";
 
@@ -49,6 +51,7 @@ type Props = {
 };
 
 type TooltipState = { entry: GearTimelineEntry; x: number; y: number } | null;
+type WaveHoverState = { cluster: GearWaveCluster; left: number; top: number } | null;
 type OverflowPopState = { group: GearOverflowGroup; left: number; top: number } | null;
 type QuickMenuState =
   | { kind: "entry"; entry: GearTimelineEntry; left: number; top: number }
@@ -111,6 +114,7 @@ export function GearTimeline({
   const [isPanning, setIsPanning] = useState(false);
   const [cursorGuide, setCursorGuide] = useState<{ pos: number; label: string } | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState>(null);
+  const [waveHover, setWaveHover] = useState<WaveHoverState>(null);
   const [overflowPop, setOverflowPop] = useState<OverflowPopState>(null);
   const [quickMenu, setQuickMenu] = useState<QuickMenuState>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -313,6 +317,32 @@ export function GearTimeline({
   const visibleIntraday = useMemo(() => {
     return filteredEntries.filter(e => !e.isMultiDay && e.endMs > viewStartMs && e.startMs < viewEndMs);
   }, [filteredEntries, viewStartMs, viewEndMs]);
+
+  const intradayEntries = useMemo(() => {
+    return filteredEntries.filter(e => !e.isMultiDay);
+  }, [filteredEntries]);
+
+  const waveHeatmap = useMemo(() => {
+    if (isVertical) return null;
+    return buildGearWaveHeatmap(intradayEntries, axisSize, 34, pxPerHour, msToPos);
+  }, [isVertical, intradayEntries, axisSize, pxPerHour, msToPos]);
+
+  const focusWaveCluster = useCallback((cluster: GearWaveCluster) => {
+    const centerMs = (cluster.startMs + cluster.endMs) / 2;
+    const spanHours = Math.max(1.2, (cluster.endMs - cluster.startMs) / GEAR_HOUR_MS);
+    const fitPph = (axisSize * 0.52) / spanHours;
+    const targetPph = Math.max(
+      GEAR_MIN_PPH,
+      Math.min(160, pxPerHour < 52 ? Math.max(56, fitPph) : Math.max(pxPerHour, Math.min(120, fitPph))),
+    );
+    const nextCfg: NightFoldConfig = { ...foldConfig, pxPerHour: targetPph };
+    setPxPerHour(targetPph);
+    setViewStartMs(worldPxToMs(msToWorldPx(centerMs, nextCfg) - axisSize / 2, nextCfg));
+    setWaveHover(null);
+    if (cluster.entries[0]) {
+      selectEntry(cluster.entries[0]);
+    }
+  }, [axisSize, foldConfig, pxPerHour, selectEntry]);
 
   const maxLanes = isVertical ? 2 : 3;
   const { placed, overflowGroups, usedLanes, overflowCount } = useMemo(
@@ -1146,6 +1176,72 @@ export function GearTimeline({
                 </div>
 
                 <div className="gt-teeth-band">
+                  {!isVertical && waveHeatmap && waveHeatmap.mainAreaD && (
+                    <div className="gt-wave-layer">
+                      <svg
+                        className="gt-wave-svg"
+                        viewBox={`0 0 ${Math.max(120, Math.round(axisSize))} ${waveHeatmap.height}`}
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="gt-wave-stroke" x1="0%" y1="0%" x2="100%" y2="0%">
+                            {waveHeatmap.strokeStops.map((st, idx) => (
+                              <stop key={idx} offset={`${st.offsetPct}%`} stopColor={st.color} />
+                            ))}
+                          </linearGradient>
+                          <linearGradient id="gt-wave-fill-main" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#236b3e" stopOpacity="0.44" />
+                            <stop offset="58%" stopColor="#5db077" stopOpacity="0.18" />
+                            <stop offset="100%" stopColor="#bfe5c9" stopOpacity="0.03" />
+                          </linearGradient>
+                          <linearGradient id="gt-wave-fill-back" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#7bc490" stopOpacity="0.26" />
+                            <stop offset="100%" stopColor="#d4eedb" stopOpacity="0.02" />
+                          </linearGradient>
+                        </defs>
+                        <path d={waveHeatmap.backAreaD} fill="url(#gt-wave-fill-back)" />
+                        <path d={waveHeatmap.mainAreaD} fill="url(#gt-wave-fill-main)" />
+                        <path
+                          d={waveHeatmap.mainStrokeD}
+                          fill="none"
+                          stroke="url(#gt-wave-stroke)"
+                          strokeWidth={1.7}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      {waveHeatmap.dots.map(dot => (
+                        <span
+                          key={"wd-" + dot.id}
+                          className={`gt-wave-dot size-${dot.size} var-${dot.variant}`}
+                          style={{ left: dot.x, top: dot.y }}
+                        />
+                      ))}
+                      {waveHeatmap.clusters.map(cluster => (
+                        <button
+                          key={cluster.id}
+                          type="button"
+                          className={"gt-wave-hit" + (waveHover?.cluster.id === cluster.id ? " is-active" : "")}
+                          style={{ left: cluster.left, width: cluster.width }}
+                          aria-label={`${fmtDateShort(cluster.startMs)} ${cluster.entries.length}项，点击定位展开`}
+                          onMouseEnter={(ev) => {
+                            const rect = ev.currentTarget.getBoundingClientRect();
+                            setWaveHover({
+                              cluster,
+                              left: rect.left + rect.width / 2,
+                              top: rect.top,
+                            });
+                          }}
+                          onMouseLeave={() => setWaveHover(null)}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            focusWaveCluster(cluster);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+
                   {verticalDayTags.map(tag => (
                     <div key={tag.key} className="gt-day-tag" style={{ top: tag.pos }}>{tag.label}</div>
                   ))}
@@ -1547,6 +1643,33 @@ export function GearTimeline({
           />
         )}
       </div>
+
+      {/* Wave Heatmap Peak Hover Preview */}
+      {waveHover && (
+        <div
+          className="gt-wave-pop"
+          style={{
+            left: Math.max(110, Math.min(window.innerWidth - 110, waveHover.left)),
+            top: Math.max(12, waveHover.top - 8),
+          }}
+        >
+          <div className="gt-wave-pop-head">
+            <span>{fmtDateShort(waveHover.cluster.startMs)}</span>
+            <span>{waveHover.cluster.entries.length}项 · {fmtDuration(waveHover.cluster.totalDurationMs)}</span>
+          </div>
+          {waveHover.cluster.entries.slice(0, 3).map(entry => (
+            <div key={entry.id} className="gt-wave-pop-row">
+              <span className={"gt-wave-pop-dot" + (entry.kind === "todo" ? " is-todo" : "")} />
+              <span className="gt-wave-pop-time">{fmtClock(entry.startMs)}</span>
+              <span className="gt-wave-pop-title">{entry.title}</span>
+            </div>
+          ))}
+          {waveHover.cluster.entries.length > 3 && (
+            <div className="gt-wave-pop-more">另有 {waveHover.cluster.entries.length - 3} 项…</div>
+          )}
+          <div className="gt-wave-pop-foot">点击定位并展开卡片</div>
+        </div>
+      )}
 
       {/* Hover Tooltip */}
       {tooltip && (
