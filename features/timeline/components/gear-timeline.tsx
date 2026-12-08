@@ -124,7 +124,7 @@ export function GearTimeline({
   const rulerRef = useRef<HTMLDivElement>(null);
   const overflowCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressClickId = useRef<string | null>(null);
-  const stickyBubbleRef = useRef<Map<string, { direction: "down" | "up"; band: number; alignIdx: number }>>(new Map());
+  const stickyBubbleRef = useRef<Map<string, { band: number; alignIdx: number }>>(new Map());
 
   // Tick current time every 30s
   useEffect(() => {
@@ -391,7 +391,7 @@ export function GearTimeline({
   const startBackgroundPan = useCallback((ev: React.PointerEvent<HTMLDivElement>, allowCanvasLongPress: boolean) => {
     if (ev.button !== 0) return;
     const target = ev.target as HTMLElement;
-    if (target.closest(".gt-card, .gt-overflow-btn, .gt-ruler-night, .gt-canvas-night, button")) return;
+    if (target.closest(".gt-card, .gt-tri-bar, .gt-tri-card, .gt-overflow-btn, .gt-ruler-night, .gt-canvas-night, .gt-wave-hit, button")) return;
 
     setQuickMenu(null);
     setOverflowPop(null);
@@ -691,22 +691,21 @@ export function GearTimeline({
 
   const midDayMs = startOfLocalDayMs(posToMs(axisSize / 2));
 
-  // World-space stable layout for refined liquid-neck bubbles (independent of viewStartMs,
-  // with sticky placement memory across wheel zoom so bubbles never flicker or vanish while moving).
+  // World-space stable layout for direct-paired duration bar + upward isosceles triangle popover
+  // (independent of viewStartMs, with sticky placement memory across wheel zoom so bubbles never flicker).
   type Box2D = { left: number; right: number; top: number; bottom: number };
   type FlaredShortCard = {
     entry: GearTimelineEntry;
-    direction: "down" | "up";
-    worldLeft: number;
-    svgTop: number;
-    svgWidth: number;
-    svgHeight: number;
-    pathD: string;
-    contentLeft: number;
-    contentTop: number;
-    contentWidth: number;
-    contentHeight: number;
-    strokeColor: string;
+    barWorldLeft: number;
+    barTop: number;
+    barWidth: number;
+    barHeight: number;
+    bodyWorldLeft: number;
+    bodyTop: number;
+    bodyWidth: number;
+    bodyHeight: number;
+    tipOffsetX: number;
+    accentColor: string;
     isDashed: boolean;
   };
 
@@ -758,52 +757,22 @@ export function GearTimeline({
       }
     }
 
-    // 2) Refined liquid-neck geometry: sleek 19px total neck+shoulder (8px neck + 11px localized S-curve)
+    // 2) Three direct-paired bands across the 386px canvas:
+    //    Each unit = [26px real-duration bar] + [7px upward isosceles triangle] + [80px crisp card] = 113px
+    const barH = 26;
+    const tipGap = 7;
     const bodyH = pxPerHour < 14 ? 76 : 80;
-    const flareH = 11;
-    const minNeckH = 8;
-    const totalBubbleH = bodyH + flareH + minNeckH;
+    const totalUnitH = barH + tipGap + bodyH;
     const canvasMinY = 10;
     const canvasMaxY = horizontalCanvasHeight - 10;
 
-    type BubblePlacement = {
-      direction: "down" | "up";
-      bodyLeft: number;
-      bodyTop: number;
-      bodyW: number;
-      neckStartY: number;
-      neckEndY: number;
-      band: number;
-      alignIdx: number;
-    };
-
-    const placedCenters: { x: number; band: number; direction: "down" | "up"; alignBias: number }[] = [];
-    const nextSticky = new Map<string, { direction: "down" | "up"; band: number; alignIdx: number }>();
-
     const band0Top = canvasMinY;
-    const band1Top = Math.round((canvasMinY + canvasMaxY - totalBubbleH) / 2);
-    const band2Top = canvasMaxY - totalBubbleH;
+    const band1Top = Math.round((canvasMinY + canvasMaxY - totalUnitH) / 2);
+    const band2Top = canvasMaxY - totalUnitH;
     const bandTops = [band0Top, band1Top, band2Top];
 
-    const makeVerticalOpt = (bandIdx: number, direction: "down" | "up") => {
-      const topY = bandTops[Math.max(0, Math.min(2, bandIdx))];
-      if (direction === "down") {
-        return {
-          direction: "down" as const,
-          neckStartY: topY,
-          bodyTop: topY + minNeckH + flareH,
-          neckEndY: topY + minNeckH + flareH,
-          band: bandIdx,
-        };
-      }
-      return {
-        direction: "up" as const,
-        bodyTop: topY,
-        neckStartY: topY + bodyH,
-        neckEndY: topY + totalBubbleH,
-        band: bandIdx,
-      };
-    };
+    const placedCenters: { x: number; band: number; alignBias: number }[] = [];
+    const nextSticky = new Map<string, { band: number; alignIdx: number }>();
 
     for (let i = 0; i < shortCandidates.length; i++) {
       const cand = shortCandidates[i];
@@ -816,7 +785,6 @@ export function GearTimeline({
         if (j === i) continue;
         const other = shortCandidates[j];
         if (ids.has(other.entry.id)) continue;
-        // Only check nearby sticks within horizontal reach to keep O(N) fast
         if (Math.abs(other.neckLeft - neckLeft) > 260) continue;
         otherStickBoxes.push({
           left: other.neckLeft,
@@ -831,7 +799,6 @@ export function GearTimeline({
       const usedBandsNearby = new Set(nearbyPrev.map(p => p.band));
       const prevChoice = stickyBubbleRef.current.get(entry.id);
 
-      // Prefer sticking to previous band/direction during zoom so bubbles stay rock-solid
       const bandOrder = [0, 1, 2].sort((a, b) => {
         if (prevChoice) {
           const aPrev = a === prevChoice.band ? 0 : 1;
@@ -844,34 +811,18 @@ export function GearTimeline({
         return Math.abs(a - laneIdx) - Math.abs(b - laneIdx);
       });
 
-      const verticalCandidates: ReturnType<typeof makeVerticalOpt>[] = [];
-      for (const bIdx of bandOrder) {
-        if (prevChoice && bIdx === prevChoice.band) {
-          verticalCandidates.push(makeVerticalOpt(bIdx, prevChoice.direction));
-          verticalCandidates.push(makeVerticalOpt(bIdx, prevChoice.direction === "down" ? "up" : "down"));
-        } else if (bIdx === 2) {
-          verticalCandidates.push(makeVerticalOpt(bIdx, "up"), makeVerticalOpt(bIdx, "down"));
-        } else if (bIdx === 0) {
-          verticalCandidates.push(makeVerticalOpt(bIdx, "down"), makeVerticalOpt(bIdx, "up"));
-        } else {
-          const preferUp = lastNearby?.direction === "down";
-          verticalCandidates.push(
-            makeVerticalOpt(bIdx, preferUp ? "up" : "down"),
-            makeVerticalOpt(bIdx, preferUp ? "down" : "up"),
-          );
-        }
-      }
-
       const widthCandidates = [186, 156, 130];
-      let chosen: BubblePlacement | null = null;
+      let chosen: { band: number; barTop: number; bodyTop: number; bodyLeft: number; bodyW: number; alignIdx: number } | null = null;
 
       for (const bodyW of widthCandidates) {
+        // Every alignment slot keeps neckCenter within [16, bodyW - 16] so the triangle tip
+        // ALWAYS aims at the exact horizontal center of the duration bar without clipping corners.
         const alignOffsets = [
           neckCenter - bodyW / 2,  // 0: centered
-          neckLeft - 18,           // 1: lean right
-          neckRight - bodyW + 18,  // 2: lean left
-          neckLeft - 8,            // 3: extend right
-          neckRight - bodyW + 8,   // 4: extend left
+          neckCenter - 28,         // 1: lean right
+          neckCenter - bodyW + 28, // 2: lean left
+          neckCenter - 16,         // 3: extend right
+          neckCenter - bodyW + 16, // 4: extend left
         ];
 
         const baseAlignOrder =
@@ -885,34 +836,21 @@ export function GearTimeline({
           ? [prevChoice.alignIdx, ...baseAlignOrder.filter(idx => idx !== prevChoice.alignIdx)]
           : baseAlignOrder;
 
-        for (const vc of verticalCandidates) {
-          if (vc.bodyTop < canvasMinY || vc.bodyTop + bodyH > canvasMaxY) continue;
-          if (vc.neckStartY < canvasMinY || vc.neckEndY > canvasMaxY) continue;
+        for (const band of bandOrder) {
+          const barTop = bandTops[band];
+          const bodyTop = barTop + barH + tipGap;
+          if (barTop < canvasMinY || bodyTop + bodyH > canvasMaxY) continue;
 
           for (const alignIdx of alignOrder) {
             const bodyLeft = alignOffsets[alignIdx];
-            const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: vc.bodyTop, bottom: vc.bodyTop + bodyH };
-            const neckBox: Box2D = { left: neckLeft, right: neckRight, top: vc.neckStartY, bottom: vc.neckEndY };
-            const shoulderSpread = 16;
-            const flareBox: Box2D = vc.direction === "down"
-              ? {
-                  left: Math.max(bodyLeft, neckLeft - shoulderSpread),
-                  right: Math.min(bodyLeft + bodyW, neckRight + shoulderSpread),
-                  top: vc.bodyTop - flareH,
-                  bottom: vc.bodyTop,
-                }
-              : {
-                  left: Math.max(bodyLeft, neckLeft - shoulderSpread),
-                  right: Math.min(bodyLeft + bodyW, neckRight + shoulderSpread),
-                  top: vc.bodyTop + bodyH,
-                  bottom: vc.bodyTop + bodyH + flareH,
-                };
+            const barBox: Box2D = { left: neckLeft, right: neckRight, top: barTop, bottom: bodyTop };
+            const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH };
 
             const hitsExisting =
-              occupiedBoxes.some(box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box)) ||
-              otherStickBoxes.some(box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box));
+              occupiedBoxes.some(box => intersects(bodyBox, box) || intersects(barBox, box)) ||
+              otherStickBoxes.some(box => intersects(bodyBox, box) || intersects(barBox, box));
             if (!hitsExisting) {
-              chosen = { ...vc, bodyLeft, bodyW, alignIdx };
+              chosen = { band, barTop, bodyTop, bodyLeft, bodyW, alignIdx };
               break;
             }
           }
@@ -923,118 +861,31 @@ export function GearTimeline({
 
       if (!chosen) continue;
 
-      const { direction, bodyLeft, bodyTop, bodyW, neckStartY, neckEndY, band, alignIdx } = chosen;
-      const shoulderSpread = 16;
+      const { band, barTop, bodyTop, bodyLeft, bodyW, alignIdx } = chosen;
+      occupiedBoxes.push({ left: neckLeft, right: neckRight, top: barTop, bottom: bodyTop });
       occupiedBoxes.push({ left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH });
-      occupiedBoxes.push({ left: neckLeft, right: neckRight, top: neckStartY, bottom: neckEndY });
-      occupiedBoxes.push(
-        direction === "down"
-          ? {
-              left: Math.max(bodyLeft, neckLeft - shoulderSpread),
-              right: Math.min(bodyLeft + bodyW, neckRight + shoulderSpread),
-              top: bodyTop - flareH,
-              bottom: bodyTop,
-            }
-          : {
-              left: Math.max(bodyLeft, neckLeft - shoulderSpread),
-              right: Math.min(bodyLeft + bodyW, neckRight + shoulderSpread),
-              top: bodyTop + bodyH,
-              bottom: bodyTop + bodyH + flareH,
-            },
-      );
       ids.add(entry.id);
-      nextSticky.set(entry.id, { direction, band, alignIdx });
+      nextSticky.set(entry.id, { band, alignIdx });
       placedCenters.push({
         x: bodyLeft + bodyW / 2,
         band,
-        direction,
         alignBias: (bodyLeft + bodyW / 2) - neckCenter,
       });
 
-      const svgPad = 4;
-      const worldLeft = Math.min(neckLeft, bodyLeft) - svgPad;
-      const worldRight = Math.max(neckRight, bodyLeft + bodyW) + svgPad;
-      const svgTop = Math.min(bodyTop, neckStartY) - 2;
-      const svgBottom = Math.max(bodyTop + bodyH, neckEndY) + 4;
-      const svgWidth = worldRight - worldLeft;
-      const svgHeight = svgBottom - svgTop;
-
-      const nx1 = neckLeft - worldLeft;
-      const nx2 = neckRight - worldLeft;
-      const bx1 = bodyLeft - worldLeft;
-      const bx2 = bodyLeft + bodyW - worldLeft;
-      const by1 = bodyTop - svgTop;
-      const by2 = bodyTop + bodyH - svgTop;
-      const rn = Math.min(3.5, (nx2 - nx1) / 2);
-      const rb = 10;
-
-      // Localized graceful shoulder: curves smoothly onto the straight top/bottom card edge
-      // instead of distorting the entire card width into a dome.
-      const shoulderL = Math.max(bx1 + rb, Math.min(nx1 - 2, nx1 - 15));
-      const shoulderR = Math.min(bx2 - rb, Math.max(nx2 + 2, nx2 + 15));
-
-      let pathD: string;
-      if (direction === "down") {
-        const ny1 = neckStartY - svgTop;
-        const flareY1 = by1 - flareH;
-        pathD = [
-          `M ${bx1 + rb} ${by1}`,
-          `L ${shoulderL} ${by1}`,
-          `C ${shoulderL + (nx1 - shoulderL) * 0.58} ${by1}, ${nx1} ${by1 - flareH * 0.32}, ${nx1} ${flareY1}`,
-          `L ${nx1} ${ny1 + rn}`,
-          `Q ${nx1} ${ny1} ${nx1 + rn} ${ny1}`,
-          `L ${nx2 - rn} ${ny1}`,
-          `Q ${nx2} ${ny1} ${nx2} ${ny1 + rn}`,
-          `L ${nx2} ${flareY1}`,
-          `C ${nx2} ${by1 - flareH * 0.32}, ${shoulderR - (shoulderR - nx2) * 0.58} ${by1}, ${shoulderR} ${by1}`,
-          `L ${bx2 - rb} ${by1}`,
-          `Q ${bx2} ${by1} ${bx2} ${by1 + rb}`,
-          `L ${bx2} ${by2 - rb}`,
-          `Q ${bx2} ${by2} ${bx2 - rb} ${by2}`,
-          `L ${bx1 + rb} ${by2}`,
-          `Q ${bx1} ${by2} ${bx1} ${by2 - rb}`,
-          `L ${bx1} ${by1 + rb}`,
-          `Q ${bx1} ${by1} ${bx1 + rb} ${by1}`,
-          "Z",
-        ].join(" ");
-      } else {
-        const ny2 = neckEndY - svgTop;
-        const flareY2 = by2 + flareH;
-        pathD = [
-          `M ${bx1 + rb} ${by1}`,
-          `L ${bx2 - rb} ${by1}`,
-          `Q ${bx2} ${by1} ${bx2} ${by1 + rb}`,
-          `L ${bx2} ${by2 - rb}`,
-          `Q ${bx2} ${by2} ${bx2 - rb} ${by2}`,
-          `L ${shoulderR} ${by2}`,
-          `C ${shoulderR - (shoulderR - nx2) * 0.58} ${by2}, ${nx2} ${by2 + flareH * 0.32}, ${nx2} ${flareY2}`,
-          `L ${nx2} ${ny2 - rn}`,
-          `Q ${nx2} ${ny2} ${nx2 - rn} ${ny2}`,
-          `L ${nx1 + rn} ${ny2}`,
-          `Q ${nx1} ${ny2} ${nx1} ${ny2 - rn}`,
-          `L ${nx1} ${flareY2}`,
-          `C ${nx1} ${by2 + flareH * 0.32}, ${shoulderL + (nx1 - shoulderL) * 0.58} ${by2}, ${shoulderL} ${by2}`,
-          `L ${bx1 + rb} ${by2}`,
-          `Q ${bx1} ${by2} ${bx1} ${by2 - rb}`,
-          `L ${bx1} ${by1 + rb}`,
-          `Q ${bx1} ${by1} ${bx1 + rb} ${by1}`,
-          "Z",
-        ].join(" ");
-      }
+      const tipOffsetX = Math.max(14, Math.min(bodyW - 14, neckCenter - bodyLeft));
 
       cards.push({
         entry,
-        direction,
-        worldLeft,
-        svgTop,
-        svgWidth,
-        svgHeight,
-        pathD,
-        contentLeft: bodyLeft - worldLeft,
-        contentTop: bodyTop - svgTop,
-        contentWidth: bodyW,
-        contentHeight: bodyH,
-        strokeColor: entry.kind === "event" ? "rgba(79, 143, 99, 0.42)" : PRIORITY_COLORS[entry.priority],
+        barWorldLeft: neckLeft,
+        barTop,
+        barWidth: neckWidth,
+        barHeight: barH,
+        bodyWorldLeft: bodyLeft,
+        bodyTop,
+        bodyWidth: bodyW,
+        bodyHeight: bodyH,
+        tipOffsetX,
+        accentColor: entry.kind === "event" ? "#4f8f63" : PRIORITY_COLORS[entry.priority],
         isDashed: entry.kind === "todo",
       });
     }
@@ -1046,7 +897,10 @@ export function GearTimeline({
   const flaredCards = useMemo(() => {
     const minX = viewStartWorldPx - 240;
     const maxX = viewStartWorldPx + axisSize + 240;
-    return allFlaredCards.filter(fc => fc.worldLeft + fc.svgWidth >= minX && fc.worldLeft <= maxX);
+    return allFlaredCards.filter(
+      fc => Math.max(fc.barWorldLeft + fc.barWidth, fc.bodyWorldLeft + fc.bodyWidth) >= minX &&
+            Math.min(fc.barWorldLeft, fc.bodyWorldLeft) <= maxX,
+    );
   }, [allFlaredCards, viewStartWorldPx, axisSize]);
 
   return (
@@ -1505,71 +1359,53 @@ export function GearTimeline({
                   );
                 })}
 
-                {/* Refined Localized Liquid-Neck Bubbles for Short-Duration Items */}
+                {/* Direct-Paired Duration Bar + Upward Isosceles Triangle Popover (tip aimed at bar center) */}
                 {flaredCards.map(fc => {
                   const isSel = selection?.id === (fc.entry.event?.id ?? fc.entry.todo?.id);
-                  const gradId = "gt-flare-grad-" + fc.entry.id.replace(/[^a-zA-Z0-9_-]/g, "_");
+                  const barLeft = fc.barWorldLeft - viewStartWorldPx;
+                  const bodyLeft = fc.bodyWorldLeft - viewStartWorldPx;
                   return (
                     <div
                       key={"fc-" + fc.entry.id}
-                      className={"gt-flared-wrap" + (isSel ? " is-selected" : "")}
-                      style={{
-                        left: fc.worldLeft - viewStartWorldPx,
-                        top: fc.svgTop,
-                        width: fc.svgWidth,
-                        height: fc.svgHeight,
-                      }}
+                      className={
+                        `gt-tri-group kind-${fc.entry.kind}` +
+                        (isSel ? " is-selected" : "")
+                      }
+                      style={{ "--tri-accent": fc.accentColor } as CSSProperties}
                     >
-                      <svg
-                        className="gt-flared-svg"
-                        viewBox={`0 0 ${fc.svgWidth} ${fc.svgHeight}`}
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <linearGradient
-                            id={gradId}
-                            x1="0"
-                            y1={fc.direction === "down" ? "0" : "1"}
-                            x2="0"
-                            y2={fc.direction === "down" ? "1" : "0"}
-                          >
-                            <stop offset="0%" stopColor={fc.entry.kind === "event" ? "#dcefe0" : "#f7e6ea"} />
-                            <stop offset="22%" stopColor="#f8fcf9" />
-                            <stop offset="100%" stopColor="#ffffff" />
-                          </linearGradient>
-                        </defs>
-                        <path
-                          className="gt-flared-path"
-                          d={fc.pathD}
-                          fill={`url(#${gradId})`}
-                          stroke={fc.strokeColor}
-                          strokeWidth={1.1}
-                          strokeDasharray={fc.isDashed ? "4 3" : undefined}
-                          onPointerDown={(ev) => handleCardPointerDown(ev as unknown as React.PointerEvent<HTMLDivElement>, fc.entry)}
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            if (suppressClickId.current === fc.entry.id) return;
-                            selectEntry(fc.entry);
-                          }}
-                          onDoubleClick={(ev) => {
-                            ev.stopPropagation();
-                            editEntry(fc.entry);
-                          }}
-                          onMouseEnter={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
-                          onMouseMove={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
-                          onMouseLeave={() => setTooltip(null)}
-                        />
-                      </svg>
+                      <div
+                        className="gt-tri-bar"
+                        style={{
+                          left: barLeft,
+                          top: fc.barTop,
+                          width: fc.barWidth,
+                          height: fc.barHeight,
+                        }}
+                        onPointerDown={(ev) => handleCardPointerDown(ev, fc.entry)}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          if (suppressClickId.current === fc.entry.id) return;
+                          selectEntry(fc.entry);
+                        }}
+                        onDoubleClick={(ev) => {
+                          ev.stopPropagation();
+                          editEntry(fc.entry);
+                        }}
+                        onMouseEnter={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
+                        onMouseMove={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
+                        onMouseLeave={() => setTooltip(null)}
+                      />
                       <div
                         role="button"
                         tabIndex={0}
-                        className="gt-flared-content"
+                        className="gt-tri-card"
                         style={{
-                          left: fc.contentLeft,
-                          top: fc.contentTop,
-                          width: fc.contentWidth,
-                          height: fc.contentHeight,
-                        }}
+                          left: bodyLeft,
+                          top: fc.bodyTop,
+                          width: fc.bodyWidth,
+                          height: fc.bodyHeight,
+                          "--tip-x": `${fc.tipOffsetX}px`,
+                        } as CSSProperties}
                         onPointerDown={(ev) => handleCardPointerDown(ev, fc.entry)}
                         onClick={(ev) => {
                           ev.stopPropagation();
@@ -1596,7 +1432,7 @@ export function GearTimeline({
                               ? `${new Date(fc.entry.startMs).getMonth() + 1}/${new Date(fc.entry.startMs).getDate()} ${fmtClock(fc.entry.startMs)}`
                               : `${fmtClock(fc.entry.startMs)} · ${fmtDuration(fc.entry.endMs - fc.entry.startMs)}`}
                           </span>
-                          {fc.contentWidth >= 140 && fc.entry.tags[0] && <span className="gt-card-tag">{fc.entry.tags[0]}</span>}
+                          {fc.bodyWidth >= 140 && fc.entry.tags[0] && <span className="gt-card-tag">{fc.entry.tags[0]}</span>}
                         </div>
                         <div className={"gt-callout-title" + (fc.entry.notes ? "" : " is-solo")}>{fc.entry.title}</div>
                         {fc.entry.notes && <p className="gt-callout-note">{fc.entry.notes}</p>}
