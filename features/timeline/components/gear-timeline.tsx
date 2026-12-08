@@ -645,54 +645,156 @@ export function GearTimeline({
 
   const midDayMs = startOfLocalDayMs(posToMs(axisSize / 2));
 
-  // Precompute downward speech-bubble callouts for very short-duration cards in day/detailed horizontal view
-  const shortCallouts: {
+  // Scheme A: Unified organic curved-neck SVG silhouette for very short-duration cards (with strict 2D anti-overlap)
+  type Box2D = { left: number; right: number; top: number; bottom: number };
+  type FlaredShortCard = {
     entry: GearTimelineEntry;
-    anchorX: number;
-    stemTop: number;
-    stemHeight: number;
-    bubbleLeft: number;
-    bubbleTop: number;
-    pointerX: number;
-    prioColor: string;
-  }[] = [];
+    svgLeft: number;
+    svgTop: number;
+    svgWidth: number;
+    svgHeight: number;
+    pathD: string;
+    contentLeft: number;
+    contentTop: number;
+    contentWidth: number;
+    contentHeight: number;
+    strokeColor: string;
+    isDashed: boolean;
+  };
+
+  const flaredCardIds = new Set<string>();
+  const flaredCards: FlaredShortCard[] = [];
 
   if (!isVertical && pxPerHour >= 48) {
-    const bubbleW = 184;
-    const bubbleH = 66;
-    const rowEnds = [-Infinity, -Infinity];
+    const pad = 6;
+    const intersects = (a: Box2D, b: Box2D) =>
+      a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
+
+    // 1) Record 2D bounding boxes of all regular (detail/compact) cards
+    const occupiedBoxes: Box2D[] = [];
+    const shortCandidates: { entry: GearTimelineEntry; neckLeft: number; neckWidth: number; neckTop: number }[] = [];
+
     for (const { entry, laneIdx, localLanes } of placed) {
       const rawStart = msToPos(entry.startMs);
       const rawEnd = msToPos(entry.endMs);
       const rawSpan = rawEnd - rawStart;
       const lod = getGearLodTier(rawSpan, false);
-      if (lod !== "bar" && lod !== "micro") continue;
-
-      const visualSpan = lod === "micro" ? Math.max(5, rawSpan) : Math.max(14, rawSpan - 2);
+      const visualSpan = lod === "micro" ? Math.max(8, rawSpan) : Math.max(14, rawSpan - 2);
       const naturalSlotH = (totalTrackH - (localLanes - 1) * laneGap) / localLanes;
       const maxCapH = localLanes === 1 ? 156 : localLanes === 2 ? 134 : 106;
       const slotH = Math.min(maxCapH, naturalSlotH);
-      const cardBottom = topPad + laneIdx * (slotH + laneGap) + slotH;
-      const anchorX = rawStart + visualSpan / 2;
+      const cardTop = topPad + laneIdx * (slotH + laneGap);
 
-      if (anchorX < 4 || anchorX > axisSize - 4) continue;
-      const desiredLeft = Math.max(8, Math.min(axisSize - bubbleW - 8, anchorX - 28));
-      const rowIdx = rowEnds.findIndex(endX => endX <= desiredLeft - 8);
-      if (rowIdx === -1) continue;
+      if (lod === "bar" || lod === "micro") {
+        shortCandidates.push({ entry, neckLeft: rawStart, neckWidth: visualSpan, neckTop: cardTop });
+      } else {
+        occupiedBoxes.push({ left: rawStart, right: rawStart + visualSpan, top: cardTop, bottom: cardTop + slotH });
+      }
+    }
 
-      const bubbleTop = cardBottom + 16 + rowIdx * (bubbleH + 12);
-      if (bubbleTop + bubbleH > horizontalCanvasHeight - 6) continue;
+    // 2) For each short card, find a completely collision-free position for its flared lower body
+    const bodyW = 192;
+    const bodyH = 88;
+    const flareH = 30;
+    const minNeckH = 26;
 
-      rowEnds[rowIdx] = desiredLeft + bubbleW;
-      shortCallouts.push({
+    for (const cand of shortCandidates) {
+      const { entry, neckLeft, neckWidth, neckTop } = cand;
+      const neckRight = neckLeft + neckWidth;
+      const neckCenter = neckLeft + neckWidth / 2;
+      if (neckRight < 4 || neckLeft > axisSize - 4) continue;
+
+      const clampX = (x: number) => Math.max(8, Math.min(axisSize - bodyW - 8, x));
+      const xCandidates = [
+        clampX(neckCenter - bodyW / 2), // Symmetric centered (Scheme A preferred)
+        clampX(neckLeft - 14),
+        clampX(neckRight - bodyW + 14),
+      ];
+      const yCandidates = [
+        neckTop + minNeckH + flareH, // Standard compact flare right beneath neck
+        topPad + 156 + 22,           // Below Lane 1 neighbor cards
+        topPad + 270,                // Lower clear band if room allows
+      ].filter(y => y >= neckTop + minNeckH + flareH && y + bodyH <= horizontalCanvasHeight - 8);
+
+      let chosen: { bodyLeft: number; bodyTop: number } | null = null;
+      for (const bodyTop of yCandidates) {
+        for (const bodyLeft of xCandidates) {
+          const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH };
+          const neckBox: Box2D = { left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop };
+          const flareBox: Box2D = {
+            left: Math.min(neckLeft, bodyLeft) + 4,
+            right: Math.max(neckRight, bodyLeft + bodyW) - 4,
+            top: bodyTop - flareH + 4,
+            bottom: bodyTop,
+          };
+          const hitsRegularOrFlared = occupiedBoxes.some(
+            box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box),
+          );
+          if (!hitsRegularOrFlared) {
+            chosen = { bodyLeft, bodyTop };
+            break;
+          }
+        }
+        if (chosen) break;
+      }
+
+      if (!chosen) continue;
+
+      const { bodyLeft, bodyTop } = chosen;
+      occupiedBoxes.push({ left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH });
+      occupiedBoxes.push({ left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop });
+      flaredCardIds.add(entry.id);
+
+      const svgPad = 4;
+      const svgLeft = Math.min(neckLeft, bodyLeft) - svgPad;
+      const svgRight = Math.max(neckRight, bodyLeft + bodyW) + svgPad;
+      const svgTop = neckTop - 2;
+      const svgBottom = bodyTop + bodyH + 6;
+      const svgWidth = svgRight - svgLeft;
+      const svgHeight = svgBottom - svgTop;
+
+      const nx1 = neckLeft - svgLeft;
+      const nx2 = neckRight - svgLeft;
+      const bx1 = bodyLeft - svgLeft;
+      const bx2 = bodyLeft + bodyW - svgLeft;
+      const ny1 = neckTop - svgTop;
+      const by1 = bodyTop - svgTop;
+      const by2 = bodyTop + bodyH - svgTop;
+      const flareY1 = by1 - flareH;
+      const rn = Math.min(5, (nx2 - nx1) / 2);
+      const rb = 10;
+
+      // Single continuous closed cubic Bézier path (Scheme A symmetric organic flare)
+      const pathD = [
+        `M ${nx1 + rn} ${ny1}`,
+        `L ${nx2 - rn} ${ny1}`,
+        `Q ${nx2} ${ny1} ${nx2} ${ny1 + rn}`,
+        `L ${nx2} ${flareY1}`,
+        `C ${nx2} ${flareY1 + flareH * 0.68}, ${bx2} ${by1 - flareH * 0.62}, ${bx2} ${by1 + 6}`,
+        `L ${bx2} ${by2 - rb}`,
+        `Q ${bx2} ${by2} ${bx2 - rb} ${by2}`,
+        `L ${bx1 + rb} ${by2}`,
+        `Q ${bx1} ${by2} ${bx1} ${by2 - rb}`,
+        `L ${bx1} ${by1 + 6}`,
+        `C ${bx1} ${by1 - flareH * 0.62}, ${nx1} ${flareY1 + flareH * 0.68}, ${nx1} ${flareY1}`,
+        `L ${nx1} ${ny1 + rn}`,
+        `Q ${nx1} ${ny1} ${nx1 + rn} ${ny1}`,
+        "Z",
+      ].join(" ");
+
+      flaredCards.push({
         entry,
-        anchorX,
-        stemTop: cardBottom,
-        stemHeight: Math.max(10, bubbleTop - cardBottom - 4),
-        bubbleLeft: desiredLeft,
-        bubbleTop,
-        pointerX: Math.max(14, Math.min(bubbleW - 14, anchorX - desiredLeft)),
-        prioColor: entry.kind === "event" ? "var(--accent)" : PRIORITY_COLORS[entry.priority],
+        svgLeft,
+        svgTop,
+        svgWidth,
+        svgHeight,
+        pathD,
+        contentLeft: bodyLeft - svgLeft,
+        contentTop: bodyTop - svgTop,
+        contentWidth: bodyW,
+        contentHeight: bodyH,
+        strokeColor: entry.kind === "event" ? "#4f8f63" : PRIORITY_COLORS[entry.priority],
+        isDashed: entry.kind === "todo",
       });
     }
   }
@@ -1009,8 +1111,8 @@ export function GearTimeline({
                   />
                 )}
 
-                {/* Cards */}
-                {placed.map(({ entry, laneIdx, localLanes }) => {
+                {/* Cards (skipping short items that rendered as unified flared silhouettes) */}
+                {placed.filter(({ entry }) => !flaredCardIds.has(entry.id)).map(({ entry, laneIdx, localLanes }) => {
                   const rawStart = msToPos(entry.startMs);
                   const rawEnd = msToPos(entry.endMs);
                   const rawSpan = rawEnd - rawStart;
@@ -1116,48 +1218,92 @@ export function GearTimeline({
                   );
                 })}
 
-                {/* Downward Speech-Bubble Callouts for Very Short-Duration Cards */}
-                {shortCallouts.map(callout => {
-                  const isSel = selection?.id === (callout.entry.event?.id ?? callout.entry.todo?.id);
+                {/* Scheme A: Unified Organic Curved-Neck Silhouettes for Short-Duration Items */}
+                {flaredCards.map(fc => {
+                  const isSel = selection?.id === (fc.entry.event?.id ?? fc.entry.todo?.id);
+                  const gradId = "gt-flare-grad-" + fc.entry.id.replace(/[^a-zA-Z0-9_-]/g, "_");
                   return (
-                    <div key={"co-" + callout.entry.id}>
+                    <div
+                      key={"fc-" + fc.entry.id}
+                      className={"gt-flared-wrap" + (isSel ? " is-selected" : "")}
+                      style={{
+                        left: fc.svgLeft,
+                        top: fc.svgTop,
+                        width: fc.svgWidth,
+                        height: fc.svgHeight,
+                      }}
+                    >
+                      <svg
+                        className="gt-flared-svg"
+                        viewBox={`0 0 ${fc.svgWidth} ${fc.svgHeight}`}
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={fc.entry.kind === "event" ? "#d7ebd9" : "#e5f3e7"} />
+                            <stop offset="35%" stopColor="#f1faf2" />
+                            <stop offset="100%" stopColor="#ffffff" />
+                          </linearGradient>
+                        </defs>
+                        <path
+                          className="gt-flared-path"
+                          d={fc.pathD}
+                          fill={`url(#${gradId})`}
+                          stroke={fc.strokeColor}
+                          strokeWidth={1.4}
+                          strokeDasharray={fc.isDashed ? "4 3" : undefined}
+                          onPointerDown={(ev) => handleCardPointerDown(ev as unknown as React.PointerEvent<HTMLDivElement>, fc.entry)}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            if (suppressClickId.current === fc.entry.id) return;
+                            selectEntry(fc.entry);
+                          }}
+                          onDoubleClick={(ev) => {
+                            ev.stopPropagation();
+                            editEntry(fc.entry);
+                          }}
+                          onMouseEnter={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
+                          onMouseMove={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
+                          onMouseLeave={() => setTooltip(null)}
+                        />
+                      </svg>
                       <div
-                        className="gt-callout-stem"
+                        role="button"
+                        tabIndex={0}
+                        className="gt-flared-content"
                         style={{
-                          left: callout.anchorX,
-                          top: callout.stemTop,
-                          height: callout.stemHeight,
-                          "--prio-color": callout.prioColor,
-                        } as CSSProperties}
-                      />
-                      <button
-                        type="button"
-                        className={`gt-callout-bubble kind-${callout.entry.kind}` + (isSel ? " is-selected" : "")}
-                        style={{
-                          left: callout.bubbleLeft,
-                          top: callout.bubbleTop,
-                          "--pointer-x": `${callout.pointerX}px`,
-                          "--prio-color": callout.prioColor,
-                        } as CSSProperties}
+                          left: fc.contentLeft,
+                          top: fc.contentTop,
+                          width: fc.contentWidth,
+                          height: fc.contentHeight,
+                        }}
+                        onPointerDown={(ev) => handleCardPointerDown(ev, fc.entry)}
                         onClick={(ev) => {
                           ev.stopPropagation();
-                          selectEntry(callout.entry);
+                          if (suppressClickId.current === fc.entry.id) return;
+                          selectEntry(fc.entry);
                         }}
                         onDoubleClick={(ev) => {
                           ev.stopPropagation();
-                          editEntry(callout.entry);
+                          editEntry(fc.entry);
                         }}
-                        onMouseEnter={(ev) => setTooltip({ entry: callout.entry, x: ev.clientX, y: ev.clientY })}
-                        onMouseMove={(ev) => setTooltip({ entry: callout.entry, x: ev.clientX, y: ev.clientY })}
+                        onKeyDown={(ev) => {
+                          if (ev.key === "Enter" || ev.key === " ") {
+                            ev.preventDefault();
+                            selectEntry(fc.entry);
+                          }
+                        }}
+                        onMouseEnter={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
+                        onMouseMove={(ev) => setTooltip({ entry: fc.entry, x: ev.clientX, y: ev.clientY })}
                         onMouseLeave={() => setTooltip(null)}
                       >
                         <div className="gt-card-top" style={{ marginBottom: 2 }}>
-                          <span className="gt-card-time">{fmtClock(callout.entry.startMs)} · {fmtDuration(callout.entry.endMs - callout.entry.startMs)}</span>
-                          {callout.entry.tags[0] && <span className="gt-card-tag">{callout.entry.tags[0]}</span>}
+                          <span className="gt-card-time">{fmtClock(fc.entry.startMs)} · {fmtDuration(fc.entry.endMs - fc.entry.startMs)}</span>
+                          {fc.entry.tags[0] && <span className="gt-card-tag">{fc.entry.tags[0]}</span>}
                         </div>
-                        <div className="gt-callout-title">{callout.entry.title}</div>
-                        {callout.entry.notes && <p className="gt-callout-note">{callout.entry.notes}</p>}
-                      </button>
+                        <div className="gt-callout-title">{fc.entry.title}</div>
+                        {fc.entry.notes && <p className="gt-callout-note">{fc.entry.notes}</p>}
+                      </div>
                     </div>
                   );
                 })}
