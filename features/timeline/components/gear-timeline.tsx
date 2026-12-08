@@ -665,49 +665,72 @@ export function GearTimeline({
   const flaredCardIds = new Set<string>();
   const flaredCards: FlaredShortCard[] = [];
 
-  if (!isVertical && pxPerHour >= 14) {
+  if (!isVertical) {
     const pad = 6;
     const intersects = (a: Box2D, b: Box2D) =>
       a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
 
-    // 1) Record 2D bounding boxes of all regular (detail/compact) cards
+    // 1) Record 2D bounding boxes of all regular (detail/compact) cards and gather all short/narrow cards
     const occupiedBoxes: Box2D[] = [];
-    const shortCandidates: { entry: GearTimelineEntry; neckLeft: number; neckWidth: number; neckTop: number }[] = [];
+    const shortCandidates: {
+      entry: GearTimelineEntry;
+      neckLeft: number;
+      neckWidth: number;
+      neckTop: number;
+      slotH: number;
+    }[] = [];
 
     for (const { entry, laneIdx, localLanes } of placed) {
       const rawStart = msToPos(entry.startMs);
       const rawEnd = msToPos(entry.endMs);
       const rawSpan = rawEnd - rawStart;
       const lod = getGearLodTier(rawSpan, false);
-      const visualSpan = lod === "micro" ? Math.max(8, rawSpan) : Math.max(14, rawSpan - 2);
+      const visualSpan = lod === "micro" ? Math.max(6, rawSpan) : Math.max(14, rawSpan - 2);
       const naturalSlotH = (totalTrackH - (localLanes - 1) * laneGap) / localLanes;
       const maxCapH = localLanes === 1 ? 156 : localLanes === 2 ? 134 : 106;
       const slotH = Math.min(maxCapH, naturalSlotH);
       const cardTop = topPad + laneIdx * (slotH + laneGap);
 
       if (lod === "bar" || lod === "micro") {
-        shortCandidates.push({ entry, neckLeft: rawStart, neckWidth: visualSpan, neckTop: cardTop });
+        shortCandidates.push({ entry, neckLeft: rawStart, neckWidth: visualSpan, neckTop: cardTop, slotH });
       } else {
         occupiedBoxes.push({ left: rawStart, right: rawStart + visualSpan, top: cardTop, bottom: cardTop + slotH });
       }
     }
 
-    // 2) For each short card, search for a collision-free lower spot so as many cards as possible show full content
-    const bodyH = 84;
-    const flareH = 26;
-    const minNeckH = 22;
+    // 2) For each short card at ANY zoom level, search for a collision-free Bézier bubble spot
+    //    checking against regular cards, already-placed bubbles, AND other short cards' vertical anchors.
+    const bodyH = pxPerHour < 14 ? 74 : 84;
+    const flareH = 24;
+    const minNeckH = 18;
 
-    for (const cand of shortCandidates) {
+    for (let i = 0; i < shortCandidates.length; i++) {
+      const cand = shortCandidates[i];
       const { entry, neckLeft, neckWidth, neckTop } = cand;
       const neckRight = neckLeft + neckWidth;
       const neckCenter = neckLeft + neckWidth / 2;
       if (neckRight < 4 || neckLeft > axisSize - 4) continue;
 
-      const widthCandidates = [188, 152];
+      // Other still-unflared short cards' vertical anchors must not be covered
+      const otherStickBoxes: Box2D[] = [];
+      for (let j = 0; j < shortCandidates.length; j++) {
+        if (j === i) continue;
+        const other = shortCandidates[j];
+        if (flaredCardIds.has(other.entry.id)) continue;
+        otherStickBoxes.push({
+          left: other.neckLeft,
+          right: other.neckLeft + other.neckWidth,
+          top: other.neckTop,
+          bottom: other.neckTop + other.slotH,
+        });
+      }
+
+      const widthCandidates = [184, 148, 122];
       const yCandidates = [
         neckTop + minNeckH + flareH,
+        topPad + 96,
         topPad + 146 + flareH,
-        topPad + 170 + flareH,
+        topPad + 190,
         horizontalCanvasHeight - bodyH - 8,
       ].filter((y, idx, arr) =>
         y >= neckTop + minNeckH + flareH &&
@@ -719,11 +742,11 @@ export function GearTimeline({
       for (const bodyW of widthCandidates) {
         const clampX = (x: number) => Math.max(8, Math.min(axisSize - bodyW - 8, x));
         const xCandidates = [
-          clampX(neckCenter - bodyW / 2), // Centered symmetric (Scheme A preferred)
-          clampX(neckLeft - 16),          // Slightly shifted right
-          clampX(neckRight - bodyW + 16), // Slightly shifted left
-          clampX(neckLeft - bodyW * 0.72),
-          clampX(neckRight - bodyW * 0.28),
+          clampX(neckCenter - bodyW / 2), // Symmetric centered (Scheme A preferred)
+          clampX(neckLeft - 14),          // Flare slightly right
+          clampX(neckRight - bodyW + 14), // Flare slightly left
+          clampX(neckLeft + 4),           // Extend right into open space
+          clampX(neckRight - bodyW - 4),  // Extend left into open space
         ];
 
         for (const bodyTop of yCandidates) {
@@ -736,9 +759,9 @@ export function GearTimeline({
               top: bodyTop - flareH + 4,
               bottom: bodyTop,
             };
-            const hitsExisting = occupiedBoxes.some(
-              box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box),
-            );
+            const hitsExisting =
+              occupiedBoxes.some(box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box)) ||
+              otherStickBoxes.some(box => intersects(bodyBox, box) || intersects(flareBox, box));
             if (!hitsExisting) {
               chosen = { bodyLeft, bodyTop, bodyW };
               break;
@@ -1309,8 +1332,12 @@ export function GearTimeline({
                         onMouseLeave={() => setTooltip(null)}
                       >
                         <div className="gt-card-top" style={{ marginBottom: 2 }}>
-                          <span className="gt-card-time">{fmtClock(fc.entry.startMs)} · {fmtDuration(fc.entry.endMs - fc.entry.startMs)}</span>
-                          {fc.entry.tags[0] && <span className="gt-card-tag">{fc.entry.tags[0]}</span>}
+                          <span className="gt-card-time">
+                            {pxPerHour < 14
+                              ? `${new Date(fc.entry.startMs).getMonth() + 1}/${new Date(fc.entry.startMs).getDate()} ${fmtClock(fc.entry.startMs)}`
+                              : `${fmtClock(fc.entry.startMs)} · ${fmtDuration(fc.entry.endMs - fc.entry.startMs)}`}
+                          </span>
+                          {fc.contentWidth >= 140 && fc.entry.tags[0] && <span className="gt-card-tag">{fc.entry.tags[0]}</span>}
                         </div>
                         <div className="gt-callout-title">{fc.entry.title}</div>
                         {fc.entry.notes && <p className="gt-callout-note">{fc.entry.notes}</p>}
