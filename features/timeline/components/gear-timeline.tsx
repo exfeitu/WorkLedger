@@ -1236,13 +1236,13 @@ export function GearTimeline({
                               <stop key={idx} offset={`${st.offsetPct}%`} stopColor={st.color} />
                             ))}
                           </linearGradient>
-                          <linearGradient id="gt-wave-fill-main" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#236b3e" stopOpacity="0.44" />
-                            <stop offset="58%" stopColor="#5db077" stopOpacity="0.18" />
-                            <stop offset="100%" stopColor="#bfe5c9" stopOpacity="0.03" />
+                          <linearGradient id="gt-wave-fill-main" x1="0%" y1="0%" x2="100%" y2="0%">
+                            {waveHeatmap.fillStops.map((st, idx) => (
+                              <stop key={idx} offset={`${st.offsetPct}%`} stopColor={st.color} />
+                            ))}
                           </linearGradient>
                           <linearGradient id="gt-wave-fill-back" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#7bc490" stopOpacity="0.26" />
+                            <stop offset="0%" stopColor="#84c997" stopOpacity="0.2" />
                             <stop offset="100%" stopColor="#d4eedb" stopOpacity="0.02" />
                           </linearGradient>
                         </defs>
@@ -1252,7 +1252,7 @@ export function GearTimeline({
                           d={waveHeatmap.mainStrokeD}
                           fill="none"
                           stroke="url(#gt-wave-stroke)"
-                          strokeWidth={1.7}
+                          strokeWidth={1.6}
                           strokeLinecap="round"
                         />
                       </svg>
