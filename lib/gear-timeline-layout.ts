@@ -247,15 +247,26 @@ export function layoutGearSwimlanes(
   overflowCount: number;
 } {
   const prioRank: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+  const pph = options?.pxPerHour;
+  const vertical = options?.vertical ?? false;
+  const minGapPx = options?.minGapPx ?? 6;
+
+  // Classify whether a card is wide enough to render text inline (regular) vs. short/narrow
+  const isRegularCard = (entry: GearTimelineEntry): boolean => {
+    if (!pph || pph <= 0 || vertical) return true;
+    const rawSpanPx = ((entry.endMs - entry.startMs) / GEAR_HOUR_MS) * pph;
+    return rawSpanPx >= 56;
+  };
+
+  // Place regular (wide) cards in upper lanes first so short cards can flare downward into open lower space
   const sorted = [...items].sort((a, b) => {
+    const regA = isRegularCard(a) ? 0 : 1;
+    const regB = isRegularCard(b) ? 0 : 1;
+    if (regA !== regB) return regA - regB;
     if (a.startMs !== b.startMs) return a.startMs - b.startMs;
     if (prioRank[a.priority] !== prioRank[b.priority]) return prioRank[a.priority] - prioRank[b.priority];
     return (b.endMs - b.startMs) - (a.endMs - a.startMs);
   });
-
-  const pph = options?.pxPerHour;
-  const vertical = options?.vertical ?? false;
-  const minGapPx = options?.minGapPx ?? 6;
 
   // Compute visual end timestamp accounting for minimum rendered box width + breathing gap
   // so closely packed cards automatically stagger vertically into separate lanes when zoomed out.
@@ -284,6 +295,9 @@ export function layoutGearSwimlanes(
       placed.push({ entry, laneIdx, localLanes: 1 });
     }
   }
+
+  // Sort placed items chronologically before computing connected-component concurrency clusters
+  placed.sort((a, b) => a.entry.startMs - b.entry.startMs);
 
   // Compute local concurrency clusters using visual occupied spans so staggered cards align cleanly
   const clusters: { items: GearPlacedEntry[]; maxEndMs: number; maxLane: number }[] = [];

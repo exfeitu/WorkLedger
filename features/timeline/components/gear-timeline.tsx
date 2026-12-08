@@ -665,7 +665,7 @@ export function GearTimeline({
   const flaredCardIds = new Set<string>();
   const flaredCards: FlaredShortCard[] = [];
 
-  if (!isVertical && pxPerHour >= 48) {
+  if (!isVertical && pxPerHour >= 14) {
     const pad = 6;
     const intersects = (a: Box2D, b: Box2D) =>
       a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
@@ -692,11 +692,10 @@ export function GearTimeline({
       }
     }
 
-    // 2) For each short card, find a completely collision-free position for its flared lower body
-    const bodyW = 192;
-    const bodyH = 88;
-    const flareH = 30;
-    const minNeckH = 26;
+    // 2) For each short card, search for a collision-free lower spot so as many cards as possible show full content
+    const bodyH = 84;
+    const flareH = 26;
+    const minNeckH = 22;
 
     for (const cand of shortCandidates) {
       const { entry, neckLeft, neckWidth, neckTop } = cand;
@@ -704,43 +703,55 @@ export function GearTimeline({
       const neckCenter = neckLeft + neckWidth / 2;
       if (neckRight < 4 || neckLeft > axisSize - 4) continue;
 
-      const clampX = (x: number) => Math.max(8, Math.min(axisSize - bodyW - 8, x));
-      const xCandidates = [
-        clampX(neckCenter - bodyW / 2), // Symmetric centered (Scheme A preferred)
-        clampX(neckLeft - 14),
-        clampX(neckRight - bodyW + 14),
-      ];
+      const widthCandidates = [188, 152];
       const yCandidates = [
-        neckTop + minNeckH + flareH, // Standard compact flare right beneath neck
-        topPad + 156 + 22,           // Below Lane 1 neighbor cards
-        topPad + 270,                // Lower clear band if room allows
-      ].filter(y => y >= neckTop + minNeckH + flareH && y + bodyH <= horizontalCanvasHeight - 8);
+        neckTop + minNeckH + flareH,
+        topPad + 146 + flareH,
+        topPad + 170 + flareH,
+        horizontalCanvasHeight - bodyH - 8,
+      ].filter((y, idx, arr) =>
+        y >= neckTop + minNeckH + flareH &&
+        y + bodyH <= horizontalCanvasHeight - 6 &&
+        arr.indexOf(y) === idx,
+      ).sort((a, b) => a - b);
 
-      let chosen: { bodyLeft: number; bodyTop: number } | null = null;
-      for (const bodyTop of yCandidates) {
-        for (const bodyLeft of xCandidates) {
-          const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH };
-          const neckBox: Box2D = { left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop };
-          const flareBox: Box2D = {
-            left: Math.min(neckLeft, bodyLeft) + 4,
-            right: Math.max(neckRight, bodyLeft + bodyW) - 4,
-            top: bodyTop - flareH + 4,
-            bottom: bodyTop,
-          };
-          const hitsRegularOrFlared = occupiedBoxes.some(
-            box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box),
-          );
-          if (!hitsRegularOrFlared) {
-            chosen = { bodyLeft, bodyTop };
-            break;
+      let chosen: { bodyLeft: number; bodyTop: number; bodyW: number } | null = null;
+      for (const bodyW of widthCandidates) {
+        const clampX = (x: number) => Math.max(8, Math.min(axisSize - bodyW - 8, x));
+        const xCandidates = [
+          clampX(neckCenter - bodyW / 2), // Centered symmetric (Scheme A preferred)
+          clampX(neckLeft - 16),          // Slightly shifted right
+          clampX(neckRight - bodyW + 16), // Slightly shifted left
+          clampX(neckLeft - bodyW * 0.72),
+          clampX(neckRight - bodyW * 0.28),
+        ];
+
+        for (const bodyTop of yCandidates) {
+          for (const bodyLeft of xCandidates) {
+            const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH };
+            const neckBox: Box2D = { left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop };
+            const flareBox: Box2D = {
+              left: Math.min(neckLeft, bodyLeft) + 4,
+              right: Math.max(neckRight, bodyLeft + bodyW) - 4,
+              top: bodyTop - flareH + 4,
+              bottom: bodyTop,
+            };
+            const hitsExisting = occupiedBoxes.some(
+              box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box),
+            );
+            if (!hitsExisting) {
+              chosen = { bodyLeft, bodyTop, bodyW };
+              break;
+            }
           }
+          if (chosen) break;
         }
         if (chosen) break;
       }
 
       if (!chosen) continue;
 
-      const { bodyLeft, bodyTop } = chosen;
+      const { bodyLeft, bodyTop, bodyW } = chosen;
       occupiedBoxes.push({ left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH });
       occupiedBoxes.push({ left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop });
       flaredCardIds.add(entry.id);
