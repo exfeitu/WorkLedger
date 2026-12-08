@@ -649,6 +649,7 @@ export function GearTimeline({
   type Box2D = { left: number; right: number; top: number; bottom: number };
   type FlaredShortCard = {
     entry: GearTimelineEntry;
+    direction: "down" | "up";
     svgLeft: number;
     svgTop: number;
     svgWidth: number;
@@ -666,18 +667,30 @@ export function GearTimeline({
   const flaredCards: FlaredShortCard[] = [];
 
   if (!isVertical) {
-    const pad = 6;
+    const pad = 5;
     const intersects = (a: Box2D, b: Box2D) =>
       a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
 
-    // 1) Record 2D bounding boxes of all regular (detail/compact) cards and gather all short/narrow cards
+    // 1) Record 2D bounding boxes of all regular (detail/compact) cards & overflow pills,
+    //    and gather all short/narrow cards across any zoom level.
     const occupiedBoxes: Box2D[] = [];
+    for (const group of overflowGroups) {
+      const ovLeft = Math.max(8, Math.min(axisSize - 110, msToPos(group.startMs)));
+      occupiedBoxes.push({
+        left: ovLeft,
+        right: ovLeft + 96,
+        top: topPad + totalTrackH + 4,
+        bottom: topPad + totalTrackH + 34,
+      });
+    }
+
     const shortCandidates: {
       entry: GearTimelineEntry;
       neckLeft: number;
       neckWidth: number;
       neckTop: number;
       slotH: number;
+      laneIdx: number;
     }[] = [];
 
     for (const { entry, laneIdx, localLanes } of placed) {
@@ -692,26 +705,43 @@ export function GearTimeline({
       const cardTop = topPad + laneIdx * (slotH + laneGap);
 
       if (lod === "bar" || lod === "micro") {
-        shortCandidates.push({ entry, neckLeft: rawStart, neckWidth: visualSpan, neckTop: cardTop, slotH });
+        shortCandidates.push({ entry, neckLeft: rawStart, neckWidth: visualSpan, neckTop: cardTop, slotH, laneIdx });
       } else {
         occupiedBoxes.push({ left: rawStart, right: rawStart + visualSpan, top: cardTop, bottom: cardTop + slotH });
       }
     }
 
-    // 2) For each short card at ANY zoom level, search for a collision-free Bézier bubble spot
-    //    checking against regular cards, already-placed bubbles, AND other short cards' vertical anchors.
-    const bodyH = pxPerHour < 14 ? 74 : 84;
-    const flareH = 24;
-    const minNeckH = 18;
+    // 2) Bidirectional (downward + upward) staggered Bézier bubble placement:
+    //    The narrow neck strictly preserves the true horizontal time span [neckLeft, neckRight],
+    //    while the expanded bubble body freely alternates across Top / Middle / Bottom bands
+    //    and left / center / right offsets so as many cards as possible display full content.
+    const bodyH = pxPerHour < 14 ? 76 : 80;
+    const flareH = 18;
+    const minNeckH = 14;
+    const totalBubbleH = bodyH + flareH + minNeckH;
+    const canvasMinY = 10;
+    const canvasMaxY = horizontalCanvasHeight - 8;
+
+    type BubblePlacement = {
+      direction: "down" | "up";
+      bodyLeft: number;
+      bodyTop: number;
+      bodyW: number;
+      neckStartY: number;
+      neckEndY: number;
+      band: number;
+    };
+
+    const placedCenters: { x: number; band: number; direction: "down" | "up"; alignBias: number }[] = [];
 
     for (let i = 0; i < shortCandidates.length; i++) {
       const cand = shortCandidates[i];
-      const { entry, neckLeft, neckWidth, neckTop } = cand;
+      const { entry, neckLeft, neckWidth, neckTop, slotH, laneIdx } = cand;
       const neckRight = neckLeft + neckWidth;
       const neckCenter = neckLeft + neckWidth / 2;
       if (neckRight < 4 || neckLeft > axisSize - 4) continue;
 
-      // Other still-unflared short cards' vertical anchors must not be covered
+      // Remaining un-flared short cards' original stick boxes so bubbles never cover fallback bars
       const otherStickBoxes: Box2D[] = [];
       for (let j = 0; j < shortCandidates.length; j++) {
         if (j === i) continue;
@@ -725,45 +755,112 @@ export function GearTimeline({
         });
       }
 
-      const widthCandidates = [184, 148, 122];
-      const yCandidates = [
-        neckTop + minNeckH + flareH,
-        topPad + 96,
-        topPad + 146 + flareH,
-        topPad + 190,
-        horizontalCanvasHeight - bodyH - 8,
-      ].filter((y, idx, arr) =>
-        y >= neckTop + minNeckH + flareH &&
-        y + bodyH <= horizontalCanvasHeight - 6 &&
-        arr.indexOf(y) === idx,
-      ).sort((a, b) => a - b);
+      // Check recent nearby placed bubbles to alternate vertical band & horizontal lean (交叉错开)
+      const nearbyPrev = placedCenters.filter(p => Math.abs(p.x - neckCenter) < 230);
+      const lastNearby = nearbyPrev.length > 0 ? nearbyPrev[nearbyPrev.length - 1] : null;
+      const usedBandsNearby = new Set(nearbyPrev.map(p => p.band));
 
-      let chosen: { bodyLeft: number; bodyTop: number; bodyW: number } | null = null;
+      // Three clean non-overlapping vertical bands across the 386px canvas
+      const band0Top = canvasMinY;
+      const band1Top = Math.round((canvasMinY + canvasMaxY - totalBubbleH) / 2);
+      const band2Top = canvasMaxY - totalBubbleH;
+
+      const buildVerticalOptions = (bandIdx: number, topY: number): { direction: "down" | "up"; bodyTop: number; neckStartY: number; neckEndY: number; band: number }[] => {
+        const downOpt = {
+          direction: "down" as const,
+          neckStartY: topY,
+          bodyTop: topY + minNeckH + flareH,
+          neckEndY: topY + minNeckH + flareH,
+          band: bandIdx,
+        };
+        const upOpt = {
+          direction: "up" as const,
+          bodyTop: topY,
+          neckStartY: topY + bodyH,
+          neckEndY: topY + totalBubbleH,
+          band: bandIdx,
+        };
+        // Top band prefers downward (neck near ruler) or upward; Bottom band prefers upward (flaring up from anchor)
+        if (bandIdx === 2) return [upOpt, downOpt];
+        if (bandIdx === 1) return lastNearby?.direction === "down" ? [upOpt, downOpt] : [downOpt, upOpt];
+        return lastNearby?.direction === "down" ? [upOpt, downOpt] : [downOpt, upOpt];
+      };
+
+      // Prioritize bands that stagger away from nearby already-placed bubbles
+      const bandOrder = [0, 1, 2].sort((a, b) => {
+        const aUsed = usedBandsNearby.has(a) ? 1 : 0;
+        const bUsed = usedBandsNearby.has(b) ? 1 : 0;
+        if (aUsed !== bUsed) return aUsed - bUsed;
+        if (lastNearby) {
+          const aDiff = a === lastNearby.band ? 1 : 0;
+          const bDiff = b === lastNearby.band ? 1 : 0;
+          if (aDiff !== bDiff) return aDiff - bDiff;
+        }
+        return Math.abs(a - laneIdx) - Math.abs(b - laneIdx);
+      });
+
+      const bandTops = [band0Top, band1Top, band2Top];
+      const verticalCandidates: { direction: "down" | "up"; bodyTop: number; neckStartY: number; neckEndY: number; band: number }[] = [];
+      for (const bIdx of bandOrder) {
+        verticalCandidates.push(...buildVerticalOptions(bIdx, bandTops[bIdx]));
+      }
+      // Also allow anchoring directly upward from this card's own lane bottom or downward from its own lane top
+      const naturalUpBodyTop = neckTop + slotH - totalBubbleH;
+      if (naturalUpBodyTop >= canvasMinY && naturalUpBodyTop + totalBubbleH <= canvasMaxY) {
+        verticalCandidates.push({
+          direction: "up",
+          bodyTop: naturalUpBodyTop,
+          neckStartY: naturalUpBodyTop + bodyH,
+          neckEndY: naturalUpBodyTop + totalBubbleH,
+          band: laneIdx,
+        });
+      }
+
+      const widthCandidates = [190, 158, 130];
+      let chosen: BubblePlacement | null = null;
+
       for (const bodyW of widthCandidates) {
         const clampX = (x: number) => Math.max(8, Math.min(axisSize - bodyW - 8, x));
-        const xCandidates = [
-          clampX(neckCenter - bodyW / 2), // Symmetric centered (Scheme A preferred)
-          clampX(neckLeft - 14),          // Flare slightly right
-          clampX(neckRight - bodyW + 14), // Flare slightly left
-          clampX(neckLeft + 4),           // Extend right into open space
-          clampX(neckRight - bodyW - 4),  // Extend left into open space
-        ];
+        const centered = clampX(neckCenter - bodyW / 2);
+        const leanRight = clampX(neckLeft - 14);
+        const leanLeft = clampX(neckRight - bodyW + 14);
+        const extendRight = clampX(neckLeft - 4);
+        const extendLeft = clampX(neckRight - bodyW + 4);
 
-        for (const bodyTop of yCandidates) {
+        // Alternate left/right lean relative to nearby bubble for cleaner staggering
+        const xCandidates =
+          lastNearby && lastNearby.alignBias > 0
+            ? [leanLeft, centered, extendLeft, leanRight, extendRight]
+            : lastNearby && lastNearby.alignBias < 0
+              ? [leanRight, centered, extendRight, leanLeft, extendLeft]
+              : [centered, leanRight, leanLeft, extendRight, extendLeft];
+
+        for (const vc of verticalCandidates) {
+          if (vc.bodyTop < canvasMinY || vc.bodyTop + bodyH > canvasMaxY) continue;
+          if (vc.neckStartY < canvasMinY || vc.neckEndY > canvasMaxY) continue;
+
           for (const bodyLeft of xCandidates) {
-            const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH };
-            const neckBox: Box2D = { left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop };
-            const flareBox: Box2D = {
-              left: Math.min(neckLeft, bodyLeft) + 4,
-              right: Math.max(neckRight, bodyLeft + bodyW) - 4,
-              top: bodyTop - flareH + 4,
-              bottom: bodyTop,
-            };
+            const bodyBox: Box2D = { left: bodyLeft, right: bodyLeft + bodyW, top: vc.bodyTop, bottom: vc.bodyTop + bodyH };
+            const neckBox: Box2D = { left: neckLeft, right: neckRight, top: vc.neckStartY, bottom: vc.neckEndY };
+            const flareBox: Box2D = vc.direction === "down"
+              ? {
+                  left: Math.min(neckLeft, bodyLeft) + 4,
+                  right: Math.max(neckRight, bodyLeft + bodyW) - 4,
+                  top: vc.bodyTop - flareH + 2,
+                  bottom: vc.bodyTop,
+                }
+              : {
+                  left: Math.min(neckLeft, bodyLeft) + 4,
+                  right: Math.max(neckRight, bodyLeft + bodyW) - 4,
+                  top: vc.bodyTop + bodyH,
+                  bottom: vc.bodyTop + bodyH + flareH - 2,
+                };
+
             const hitsExisting =
               occupiedBoxes.some(box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box)) ||
               otherStickBoxes.some(box => intersects(bodyBox, box) || intersects(flareBox, box));
             if (!hitsExisting) {
-              chosen = { bodyLeft, bodyTop, bodyW };
+              chosen = { ...vc, bodyLeft, bodyW };
               break;
             }
           }
@@ -774,16 +871,22 @@ export function GearTimeline({
 
       if (!chosen) continue;
 
-      const { bodyLeft, bodyTop, bodyW } = chosen;
+      const { direction, bodyLeft, bodyTop, bodyW, neckStartY, neckEndY, band } = chosen;
       occupiedBoxes.push({ left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH });
-      occupiedBoxes.push({ left: neckLeft, right: neckRight, top: neckTop, bottom: bodyTop });
+      occupiedBoxes.push({ left: neckLeft, right: neckRight, top: neckStartY, bottom: neckEndY });
       flaredCardIds.add(entry.id);
+      placedCenters.push({
+        x: bodyLeft + bodyW / 2,
+        band,
+        direction,
+        alignBias: (bodyLeft + bodyW / 2) - neckCenter,
+      });
 
       const svgPad = 4;
       const svgLeft = Math.min(neckLeft, bodyLeft) - svgPad;
       const svgRight = Math.max(neckRight, bodyLeft + bodyW) + svgPad;
-      const svgTop = neckTop - 2;
-      const svgBottom = bodyTop + bodyH + 6;
+      const svgTop = Math.min(bodyTop, neckStartY) - 2;
+      const svgBottom = Math.max(bodyTop + bodyH, neckEndY) + 4;
       const svgWidth = svgRight - svgLeft;
       const svgHeight = svgBottom - svgTop;
 
@@ -791,33 +894,55 @@ export function GearTimeline({
       const nx2 = neckRight - svgLeft;
       const bx1 = bodyLeft - svgLeft;
       const bx2 = bodyLeft + bodyW - svgLeft;
-      const ny1 = neckTop - svgTop;
       const by1 = bodyTop - svgTop;
       const by2 = bodyTop + bodyH - svgTop;
-      const flareY1 = by1 - flareH;
       const rn = Math.min(5, (nx2 - nx1) / 2);
       const rb = 10;
 
-      // Single continuous closed cubic Bézier path (Scheme A symmetric organic flare)
-      const pathD = [
-        `M ${nx1 + rn} ${ny1}`,
-        `L ${nx2 - rn} ${ny1}`,
-        `Q ${nx2} ${ny1} ${nx2} ${ny1 + rn}`,
-        `L ${nx2} ${flareY1}`,
-        `C ${nx2} ${flareY1 + flareH * 0.68}, ${bx2} ${by1 - flareH * 0.62}, ${bx2} ${by1 + 6}`,
-        `L ${bx2} ${by2 - rb}`,
-        `Q ${bx2} ${by2} ${bx2 - rb} ${by2}`,
-        `L ${bx1 + rb} ${by2}`,
-        `Q ${bx1} ${by2} ${bx1} ${by2 - rb}`,
-        `L ${bx1} ${by1 + 6}`,
-        `C ${bx1} ${by1 - flareH * 0.62}, ${nx1} ${flareY1 + flareH * 0.68}, ${nx1} ${flareY1}`,
-        `L ${nx1} ${ny1 + rn}`,
-        `Q ${nx1} ${ny1} ${nx1 + rn} ${ny1}`,
-        "Z",
-      ].join(" ");
+      let pathD: string;
+      if (direction === "down") {
+        const ny1 = neckStartY - svgTop;
+        const flareY1 = by1 - flareH;
+        pathD = [
+          `M ${nx1 + rn} ${ny1}`,
+          `L ${nx2 - rn} ${ny1}`,
+          `Q ${nx2} ${ny1} ${nx2} ${ny1 + rn}`,
+          `L ${nx2} ${flareY1}`,
+          `C ${nx2} ${flareY1 + flareH * 0.68}, ${bx2} ${by1 - flareH * 0.62}, ${bx2} ${by1 + 6}`,
+          `L ${bx2} ${by2 - rb}`,
+          `Q ${bx2} ${by2} ${bx2 - rb} ${by2}`,
+          `L ${bx1 + rb} ${by2}`,
+          `Q ${bx1} ${by2} ${bx1} ${by2 - rb}`,
+          `L ${bx1} ${by1 + 6}`,
+          `C ${bx1} ${by1 - flareH * 0.62}, ${nx1} ${flareY1 + flareH * 0.68}, ${nx1} ${flareY1}`,
+          `L ${nx1} ${ny1 + rn}`,
+          `Q ${nx1} ${ny1} ${nx1 + rn} ${ny1}`,
+          "Z",
+        ].join(" ");
+      } else {
+        const ny2 = neckEndY - svgTop;
+        const flareY2 = by2 + flareH;
+        pathD = [
+          `M ${bx1 + rb} ${by1}`,
+          `L ${bx2 - rb} ${by1}`,
+          `Q ${bx2} ${by1} ${bx2} ${by1 + rb}`,
+          `L ${bx2} ${by2 - 6}`,
+          `C ${bx2} ${by2 + flareH * 0.62}, ${nx2} ${flareY2 - flareH * 0.68}, ${nx2} ${flareY2}`,
+          `L ${nx2} ${ny2 - rn}`,
+          `Q ${nx2} ${ny2} ${nx2 - rn} ${ny2}`,
+          `L ${nx1 + rn} ${ny2}`,
+          `Q ${nx1} ${ny2} ${nx1} ${ny2 - rn}`,
+          `L ${nx1} ${flareY2}`,
+          `C ${nx1} ${flareY2 - flareH * 0.68}, ${bx1} ${by2 + flareH * 0.62}, ${bx1} ${by2 - 6}`,
+          `L ${bx1} ${by1 + rb}`,
+          `Q ${bx1} ${by1} ${bx1 + rb} ${by1}`,
+          "Z",
+        ].join(" ");
+      }
 
       flaredCards.push({
         entry,
+        direction,
         svgLeft,
         svgTop,
         svgWidth,
@@ -1273,7 +1398,13 @@ export function GearTimeline({
                         aria-hidden="true"
                       >
                         <defs>
-                          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                          <linearGradient
+                            id={gradId}
+                            x1="0"
+                            y1={fc.direction === "down" ? "0" : "1"}
+                            x2="0"
+                            y2={fc.direction === "down" ? "1" : "0"}
+                          >
                             <stop offset="0%" stopColor={fc.entry.kind === "event" ? "#d7ebd9" : "#e5f3e7"} />
                             <stop offset="35%" stopColor="#f1faf2" />
                             <stop offset="100%" stopColor="#ffffff" />
@@ -1339,7 +1470,7 @@ export function GearTimeline({
                           </span>
                           {fc.contentWidth >= 140 && fc.entry.tags[0] && <span className="gt-card-tag">{fc.entry.tags[0]}</span>}
                         </div>
-                        <div className="gt-callout-title">{fc.entry.title}</div>
+                        <div className={"gt-callout-title" + (fc.entry.notes ? "" : " is-solo")}>{fc.entry.title}</div>
                         {fc.entry.notes && <p className="gt-callout-note">{fc.entry.notes}</p>}
                       </div>
                     </div>
