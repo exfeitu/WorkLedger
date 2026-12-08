@@ -667,7 +667,7 @@ export function GearTimeline({
   const flaredCards: FlaredShortCard[] = [];
 
   if (!isVertical) {
-    const pad = 5;
+    const pad = 8;
     const intersects = (a: Box2D, b: Box2D) =>
       a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
 
@@ -844,21 +844,21 @@ export function GearTimeline({
             const neckBox: Box2D = { left: neckLeft, right: neckRight, top: vc.neckStartY, bottom: vc.neckEndY };
             const flareBox: Box2D = vc.direction === "down"
               ? {
-                  left: Math.min(neckLeft, bodyLeft) + 4,
-                  right: Math.max(neckRight, bodyLeft + bodyW) - 4,
-                  top: vc.bodyTop - flareH + 2,
+                  left: Math.min(neckLeft, bodyLeft),
+                  right: Math.max(neckRight, bodyLeft + bodyW),
+                  top: vc.bodyTop - flareH,
                   bottom: vc.bodyTop,
                 }
               : {
-                  left: Math.min(neckLeft, bodyLeft) + 4,
-                  right: Math.max(neckRight, bodyLeft + bodyW) - 4,
+                  left: Math.min(neckLeft, bodyLeft),
+                  right: Math.max(neckRight, bodyLeft + bodyW),
                   top: vc.bodyTop + bodyH,
-                  bottom: vc.bodyTop + bodyH + flareH - 2,
+                  bottom: vc.bodyTop + bodyH + flareH,
                 };
 
             const hitsExisting =
               occupiedBoxes.some(box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box)) ||
-              otherStickBoxes.some(box => intersects(bodyBox, box) || intersects(flareBox, box));
+              otherStickBoxes.some(box => intersects(bodyBox, box) || intersects(neckBox, box) || intersects(flareBox, box));
             if (!hitsExisting) {
               chosen = { ...vc, bodyLeft, bodyW };
               break;
@@ -874,6 +874,21 @@ export function GearTimeline({
       const { direction, bodyLeft, bodyTop, bodyW, neckStartY, neckEndY, band } = chosen;
       occupiedBoxes.push({ left: bodyLeft, right: bodyLeft + bodyW, top: bodyTop, bottom: bodyTop + bodyH });
       occupiedBoxes.push({ left: neckLeft, right: neckRight, top: neckStartY, bottom: neckEndY });
+      occupiedBoxes.push(
+        direction === "down"
+          ? {
+              left: Math.min(neckLeft, bodyLeft),
+              right: Math.max(neckRight, bodyLeft + bodyW),
+              top: bodyTop - flareH,
+              bottom: bodyTop,
+            }
+          : {
+              left: Math.min(neckLeft, bodyLeft),
+              right: Math.max(neckRight, bodyLeft + bodyW),
+              top: bodyTop + bodyH,
+              bottom: bodyTop + bodyH + flareH,
+            },
+      );
       flaredCardIds.add(entry.id);
       placedCenters.push({
         x: bodyLeft + bodyW / 2,
