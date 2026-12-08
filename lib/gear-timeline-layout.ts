@@ -3,9 +3,10 @@ import { eventInterval, todoAnchorMs } from "@/lib/timeline-adaptive";
 
 export const GEAR_HOUR_MS = 3_600_000;
 export const GEAR_DAY_MS = 24 * GEAR_HOUR_MS;
-export const GEAR_CORE_START_H = 8;
-export const GEAR_CORE_END_H = 20;
-export const GEAR_NIGHT_HOURS = 12;
+export const GEAR_CORE_START_H = 8.5;
+export const GEAR_CORE_END_H = 22;
+export const GEAR_CORE_HOURS = GEAR_CORE_END_H - GEAR_CORE_START_H;
+export const GEAR_NIGHT_HOURS = 24 - GEAR_CORE_HOURS;
 export const GEAR_NIGHT_FOLD_THRESHOLD_PPH = 18;
 export const GEAR_MIN_PPH = 2.4;
 export const GEAR_MAX_PPH = 340;
@@ -159,7 +160,9 @@ export function msToWorldPx(ms: number, cfg: NightFoldConfig): number {
   if (!isNightFoldActive(cfg)) {
     return ((ms - originMs) / GEAR_HOUR_MS) * cfg.pxPerHour;
   }
-  const daySpanPx = 12 * cfg.pxPerHour;
+  const daySpanPx = GEAR_CORE_HOURS * cfg.pxPerHour;
+  const coreMs = GEAR_CORE_HOURS * GEAR_HOUR_MS;
+  const nightMs = GEAR_NIGHT_HOURS * GEAR_HOUR_MS;
   const relMs = ms - originMs;
   const dayIdx = Math.floor(relMs / GEAR_DAY_MS);
   const inDayMs = relMs - dayIdx * GEAR_DAY_MS;
@@ -175,10 +178,10 @@ export function msToWorldPx(ms: number, cfg: NightFoldConfig): number {
     }
   }
 
-  if (inDayMs <= 12 * GEAR_HOUR_MS) {
+  if (inDayMs <= coreMs) {
     return px + (inDayMs / GEAR_HOUR_MS) * cfg.pxPerHour;
   }
-  const nightFrac = (inDayMs - 12 * GEAR_HOUR_MS) / (12 * GEAR_HOUR_MS);
+  const nightFrac = (inDayMs - coreMs) / nightMs;
   return px + daySpanPx + nightFrac * getNightSpanPx(dayIdx, cfg);
 }
 
@@ -187,7 +190,9 @@ export function worldPxToMs(targetPx: number, cfg: NightFoldConfig): number {
   if (!isNightFoldActive(cfg)) {
     return originMs + (targetPx / cfg.pxPerHour) * GEAR_HOUR_MS;
   }
-  const daySpanPx = 12 * cfg.pxPerHour;
+  const daySpanPx = GEAR_CORE_HOURS * cfg.pxPerHour;
+  const coreMs = GEAR_CORE_HOURS * GEAR_HOUR_MS;
+  const nightMs = GEAR_NIGHT_HOURS * GEAR_HOUR_MS;
   let px = 0;
   let dayIdx = 0;
 
@@ -214,7 +219,7 @@ export function worldPxToMs(targetPx: number, cfg: NightFoldConfig): number {
   }
   const nightPx = getNightSpanPx(dayIdx, cfg);
   const frac = (remPx - daySpanPx) / Math.max(1, nightPx);
-  return baseMs + 12 * GEAR_HOUR_MS + frac * 12 * GEAR_HOUR_MS;
+  return baseMs + coreMs + frac * nightMs;
 }
 
 export function getGearLodTier(primarySizePx: number, vertical: boolean): GearLodTier {

@@ -9,11 +9,13 @@ import { PRIORITY_COLORS, PRIORITY_LABEL } from "@/lib/timeline-adaptive";
 import {
   GEAR_BASE_PPH,
   GEAR_CORE_END_H,
+  GEAR_CORE_HOURS,
   GEAR_CORE_START_H,
   GEAR_DAY_MS,
   GEAR_HOUR_MS,
   GEAR_MAX_PPH,
   GEAR_MIN_PPH,
+  GEAR_NIGHT_HOURS,
   buildGearEntries,
   buildGearWaveHeatmap,
   collectOccupiedNights,
@@ -611,19 +613,21 @@ export function GearTimeline({
 
   if (foldActive) {
     for (let k = minDayIdx; k <= maxDayIdx; k++) {
+      const dayMidnight = todayStartMs + k * GEAR_DAY_MS;
       const dayCoreStart = originMs + k * GEAR_DAY_MS;
-      const dayCoreEnd = dayCoreStart + 12 * GEAR_HOUR_MS;
-      const nightEnd = dayCoreEnd + 12 * GEAR_HOUR_MS;
+      const dayCoreEnd = dayCoreStart + GEAR_CORE_HOURS * GEAR_HOUR_MS;
+      const nightEnd = dayCoreEnd + GEAR_NIGHT_HOURS * GEAR_HOUR_MS;
       const d1 = msToPos(dayCoreStart);
       const d2 = msToPos(dayCoreEnd);
 
       if (d2 >= -12 && d1 <= axisSize + 12) {
         if (isVertical && d1 >= 4 && d1 <= axisSize - 18) {
-          const dt = new Date(todayStartMs + k * GEAR_DAY_MS);
+          const dt = new Date(dayMidnight);
           verticalDayTags.push({ key: "vdt-" + k, pos: d1 + 2, label: `${dt.getMonth() + 1}/${dt.getDate()}` });
           lastLabelEnd = Math.max(lastLabelEnd, d1 + 20);
         }
-        for (let t = dayCoreStart; t <= dayCoreEnd; t += tickSpec.minor) {
+        const firstCoreTick = dayMidnight + Math.ceil((dayCoreStart - dayMidnight) / tickSpec.minor) * tickSpec.minor;
+        for (let t = firstCoreTick; t <= dayCoreEnd; t += tickSpec.minor) {
           const pos = msToPos(t);
           if (pos < -10 || pos > axisSize + 10) continue;
           const off = t - startOfLocalDayMs(t);
@@ -651,7 +655,8 @@ export function GearTimeline({
         if (folded) {
           lastLabelEnd = Math.max(lastLabelEnd, n2);
         } else {
-          for (let t = dayCoreEnd + tickSpec.minor; t < nightEnd; t += tickSpec.minor) {
+          const firstNightTick = dayMidnight + (Math.floor((dayCoreEnd - dayMidnight) / tickSpec.minor) + 1) * tickSpec.minor;
+          for (let t = firstNightTick; t < nightEnd; t += tickSpec.minor) {
             const pos = msToPos(t);
             if (pos < -10 || pos > axisSize + 10) continue;
             const off = t - startOfLocalDayMs(t);
@@ -1140,7 +1145,7 @@ export function GearTimeline({
                         <div
                           key={"rn-" + seam.dayIdx}
                           className="gt-ruler-night"
-                          title="20:00–08:00 空闲夜间已折叠，点击展开"
+                          title="22:00–08:30 空闲夜间已折叠，点击展开"
                           style={isVertical
                             ? { top: seam.startPos, height: seam.spanPx }
                             : { left: seam.startPos, width: seam.spanPx }}
@@ -1215,13 +1220,13 @@ export function GearTimeline({
                       <div
                         key={"cn-" + seam.dayIdx}
                         className="gt-canvas-night"
-                        title="空闲夜间已折叠（20:00–08:00），点击展开"
+                        title="空闲夜间已折叠（22:00–08:30），点击展开"
                         style={isVertical
                           ? { top: seam.startPos, height: seam.spanPx }
                           : { left: seam.startPos, width: seam.spanPx }}
                         onClick={(ev) => { ev.stopPropagation(); toggleNight(seam.dayIdx); }}
                       >
-                        <span>20:00–08:00</span>
+                        <span>22:00–08:30</span>
                       </div>
                     );
                   }
