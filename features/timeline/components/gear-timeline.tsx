@@ -1222,40 +1222,11 @@ export function GearTimeline({
                 </div>
 
                 <div className="gt-teeth-band">
-                  {!isVertical && waveHeatmap && waveHeatmap.mainAreaD && (
-                    <div className="gt-wave-layer">
-                      <svg
-                        className="gt-wave-svg"
-                        viewBox={`0 0 ${Math.max(120, Math.round(axisSize))} ${waveHeatmap.height}`}
-                        preserveAspectRatio="none"
-                        aria-hidden="true"
-                      >
-                        <defs>
-                          <linearGradient id="gt-wave-stroke" x1="0%" y1="0%" x2="100%" y2="0%">
-                            {waveHeatmap.strokeStops.map((st, idx) => (
-                              <stop key={idx} offset={`${st.offsetPct}%`} stopColor={st.color} />
-                            ))}
-                          </linearGradient>
-                          <linearGradient id="gt-wave-fill-main" x1="0%" y1="0%" x2="100%" y2="0%">
-                            {waveHeatmap.fillStops.map((st, idx) => (
-                              <stop key={idx} offset={`${st.offsetPct}%`} stopColor={st.color} />
-                            ))}
-                          </linearGradient>
-                          <linearGradient id="gt-wave-fill-back" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#84c997" stopOpacity="0.2" />
-                            <stop offset="100%" stopColor="#d4eedb" stopOpacity="0.02" />
-                          </linearGradient>
-                        </defs>
-                        <path d={waveHeatmap.backAreaD} fill="url(#gt-wave-fill-back)" />
-                        <path d={waveHeatmap.mainAreaD} fill="url(#gt-wave-fill-main)" />
-                        <path
-                          d={waveHeatmap.mainStrokeD}
-                          fill="none"
-                          stroke="url(#gt-wave-stroke)"
-                          strokeWidth={1.6}
-                          strokeLinecap="round"
-                        />
-                      </svg>
+                  {!isVertical && waveHeatmap && waveHeatmap.fillGradientCss && (
+                    <div
+                      className="gt-wave-layer"
+                      style={{ background: waveHeatmap.fillGradientCss }}
+                    >
                       {waveHeatmap.needles.map(needle => (
                         <span
                           key={"wn-" + needle.id}

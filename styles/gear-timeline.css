@@ -441,10 +441,10 @@
   box-shadow: 0 0 0 2px var(--accent);
 }
 
-/* Independent Gear Ruler (compact 56px with integrated A2+ wave heatmap) */
+/* Independent Gear Ruler (compact 52px with integrated color-density heatmap) */
 .gt-ruler {
   position: relative;
-  height: 56px;
+  height: 52px;
   background: linear-gradient(180deg, #f3faf4 0%, #eaf5ec 100%);
   border-bottom: 1px solid rgba(79, 143, 99, 0.3);
   flex-shrink: 0;

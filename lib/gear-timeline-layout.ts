@@ -364,113 +364,26 @@ export type GearWaveStop = {
 };
 
 export type GearWaveHeatmap = {
-  backAreaD: string;
-  mainAreaD: string;
-  mainStrokeD: string;
-  strokeStops: GearWaveStop[];
-  fillStops: GearWaveStop[];
+  fillGradientCss: string;
   needles: GearWaveNeedle[];
   clusters: GearWaveCluster[];
   height: number;
 };
 
-/**
- * Monotone cubic Hermite spline (Fritsch-Carlson) converted to SVG cubic Bézier segments.
- * Guarantees C1 smoothness with zero overshoot or kinks at every zoom scale.
- */
-function buildSmoothWavePath(
-  points: { x: number; y: number }[],
-  minY: number,
-  baseY: number,
-  closeArea: boolean,
-): string {
-  const n = points.length;
-  if (n === 0) return "";
-  if (n === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
-
-  const dx: number[] = new Array(n - 1);
-  const dy: number[] = new Array(n - 1);
-  const slopes: number[] = new Array(n - 1);
-  for (let i = 0; i < n - 1; i++) {
-    dx[i] = Math.max(0.001, points[i + 1].x - points[i].x);
-    dy[i] = points[i + 1].y - points[i].y;
-    slopes[i] = dy[i] / dx[i];
-  }
-
-  const tangents: number[] = new Array(n);
-  tangents[0] = slopes[0];
-  tangents[n - 1] = slopes[n - 2];
-  for (let i = 1; i < n - 1; i++) {
-    if (slopes[i - 1] * slopes[i] <= 0) {
-      tangents[i] = 0;
-    } else {
-      tangents[i] = (slopes[i - 1] + slopes[i]) * 0.5;
-    }
-  }
-
-  for (let i = 0; i < n - 1; i++) {
-    if (Math.abs(slopes[i]) < 1e-6) {
-      tangents[i] = 0;
-      tangents[i + 1] = 0;
-    } else {
-      const a = tangents[i] / slopes[i];
-      const b = tangents[i + 1] / slopes[i];
-      const sq = a * a + b * b;
-      if (sq > 9) {
-        const t = 3 / Math.sqrt(sq);
-        tangents[i] = t * a * slopes[i];
-        tangents[i + 1] = t * b * slopes[i];
-      }
-    }
-  }
-
-  const clampY = (y: number) => Math.max(minY, Math.min(baseY, y));
-  const parts: string[] = [`M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`];
-  for (let i = 0; i < n - 1; i++) {
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const step = dx[i] / 3;
-    const cp1x = p1.x + step;
-    const cp1y = clampY(p1.y + tangents[i] * step);
-    const cp2x = p2.x - step;
-    const cp2y = clampY(p2.y - tangents[i + 1] * step);
-    parts.push(
-      `C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`,
-    );
-  }
-  if (closeArea) {
-    const last = points[n - 1];
-    parts.push(`L ${last.x.toFixed(1)} ${(baseY + 1).toFixed(1)}`);
-    parts.push(`L ${points[0].x.toFixed(1)} ${(baseY + 1).toFixed(1)}`);
-    parts.push("Z");
-  }
-  return parts.join(" ");
-}
-
 function lerpChannel(a: number, b: number, t: number): number {
   return Math.round(a + (b - a) * Math.max(0, Math.min(1, t)));
 }
 
-function heatStrokeColor(intensity: number): string {
-  const t = Math.max(0, Math.min(1, intensity));
-  // Smooth continuous spectrum: pale mint (#9bd4ab) -> emerald (#499963) -> deep forest (#195a34)
-  if (t < 0.5) {
-    const k = t * 2;
-    return `rgb(${lerpChannel(155, 73, k)}, ${lerpChannel(212, 153, k)}, ${lerpChannel(171, 99, k)})`;
-  }
-  const k = (t - 0.5) * 2;
-  return `rgb(${lerpChannel(73, 25, k)}, ${lerpChannel(153, 90, k)}, ${lerpChannel(99, 52, k)})`;
-}
-
 function heatFillColor(intensity: number): string {
   const t = Math.max(0, Math.min(1, intensity));
-  const alpha = (0.06 + t * 0.52).toFixed(3);
+  if (t < 0.02) return "rgba(79, 143, 99, 0)";
+  const alpha = (0.08 + t * 0.56).toFixed(3);
   if (t < 0.5) {
     const k = t * 2;
-    return `rgba(${lerpChannel(184, 86, k)}, ${lerpChannel(228, 174, k)}, ${lerpChannel(196, 114, k)}, ${alpha})`;
+    return `rgba(${lerpChannel(156, 72, k)}, ${lerpChannel(214, 156, k)}, ${lerpChannel(172, 100, k)}, ${alpha})`;
   }
   const k = (t - 0.5) * 2;
-  return `rgba(${lerpChannel(86, 26, k)}, ${lerpChannel(174, 96, k)}, ${lerpChannel(114, 54, k)}, ${alpha})`;
+  return `rgba(${lerpChannel(72, 26, k)}, ${lerpChannel(156, 98, k)}, ${lerpChannel(100, 54, k)}, ${alpha})`;
 }
 
 function smoothArray(values: number[], passes: number): number[] {
@@ -489,9 +402,8 @@ function smoothArray(values: number[], passes: number): number[] {
 }
 
 /**
- * Computes the A2+ organic double-layer wave heatmap, time-positioned star dots
- * (sized by duration, colored by event/todo status), and clickable peak clusters
- * for the horizontal gear ruler's teeth band.
+ * Computes the flat color-density heatmap gradient, precision vertical pulse needles
+ * (height by duration, color by event/todo), and clickable peak clusters for the ruler.
  */
 export function buildGearWaveHeatmap(
   entries: GearTimelineEntry[],
@@ -501,10 +413,8 @@ export function buildGearWaveHeatmap(
   msToPos: (ms: number) => number,
 ): GearWaveHeatmap {
   const safeW = Math.max(120, Math.round(axisSize));
-  const baseY = height - 1;
-  const minY = 3;
 
-  // Include entries generously outside the viewport so wide smooth swells enter/exit cleanly
+  // Include entries generously outside the viewport so color density enters/exits smoothly
   const marginPx = 160;
   const positioned = entries
     .map(entry => {
@@ -519,11 +429,7 @@ export function buildGearWaveHeatmap(
 
   if (positioned.length === 0) {
     return {
-      backAreaD: "",
-      mainAreaD: "",
-      mainStrokeD: "",
-      strokeStops: [],
-      fillStops: [],
+      fillGradientCss: "",
       needles: [],
       clusters: [],
       height,
@@ -532,78 +438,44 @@ export function buildGearWaveHeatmap(
 
   const stepPx = 6;
   const sampleCount = Math.max(36, Math.ceil(safeW / stepPx));
-  const rawMain: number[] = new Array(sampleCount + 1);
-  const rawBack: number[] = new Array(sampleCount + 1);
+  const rawIntensity: number[] = new Array(sampleCount + 1);
 
   for (let i = 0; i <= sampleCount; i++) {
     const x = i === sampleCount ? safeW : (i / sampleCount) * safeW;
-    let mainVal = 0;
-    let backVal = 0;
+    let val = 0;
 
     for (const item of positioned) {
       const dx = x - item.midX;
-      // Wide scale-adaptive Gaussian kernel so waves stay silky smooth at every zoom level
-      const sigma = Math.max(26, Math.min(72, item.spanPx * 0.55 + 26));
+      const sigma = Math.max(22, Math.min(64, item.spanPx * 0.52 + 22));
       if (Math.abs(dx) > sigma * 3.5) continue;
-      const gaussMain = Math.exp(-(dx * dx) / (2 * sigma * sigma));
-      const sigmaBack = sigma * 1.32;
-      const gaussBack = Math.exp(-(dx * dx) / (2 * sigmaBack * sigmaBack));
-
-      const mainWeight = 0.52 + Math.min(1.65, item.durationHours * 0.42);
-      const backWeight = 0.62 + Math.min(2.05, item.durationHours * 0.52);
-      mainVal += gaussMain * mainWeight;
-      backVal += gaussBack * backWeight;
+      const gauss = Math.exp(-(dx * dx) / (2 * sigma * sigma));
+      const weight = 0.55 + Math.min(1.75, item.durationHours * 0.45);
+      val += gauss * weight;
     }
 
-    rawMain[i] = mainVal < 0.015 ? 0 : 1 - Math.exp(-mainVal / 1.9);
-    rawBack[i] = backVal < 0.012 ? 0 : 1 - Math.exp(-backVal / 1.65);
+    rawIntensity[i] = val < 0.015 ? 0 : 1 - Math.exp(-val / 1.85);
   }
 
-  // Multi-pass smoothing eliminates micro-ripples and guarantees flowing ridges at all scales
-  const smoothMain = smoothArray(rawMain, 3);
-  const smoothBack = smoothArray(rawBack, 4);
+  const smoothIntensity = smoothArray(rawIntensity, 3);
 
-  const mainPoints: { x: number; y: number }[] = [];
-  const backPoints: { x: number; y: number }[] = [];
-  const maxMainRise = height - 7;
-  const maxBackRise = height - 4;
-
-  for (let i = 0; i <= sampleCount; i++) {
-    const x = i === sampleCount ? safeW : (i / sampleCount) * safeW;
-    mainPoints.push({ x, y: baseY - smoothMain[i] * maxMainRise });
-    backPoints.push({ x, y: baseY - smoothBack[i] * maxBackRise });
-  }
-
-  const mainAreaD = buildSmoothWavePath(mainPoints, minY, baseY, true);
-  const mainStrokeD = buildSmoothWavePath(mainPoints, minY, baseY, false);
-  const backAreaD = buildSmoothWavePath(backPoints, minY - 1, baseY, true);
-
-  // Sample dense horizontal color-concentration gradient stops for both stroke and fill
-  const stopCount = 24;
-  const strokeStops: GearWaveStop[] = [];
-  const fillStops: GearWaveStop[] = [];
+  // Build seamless 36-stop horizontal CSS gradient expressing color concentration
+  const stopCount = 36;
+  const cssStops: string[] = [];
   for (let s = 0; s <= stopCount; s++) {
     const frac = s / stopCount;
-    const idx = Math.min(smoothMain.length - 1, Math.round(frac * (smoothMain.length - 1)));
-    const offsetPct = Math.round(frac * 100);
-    strokeStops.push({ offsetPct, color: heatStrokeColor(smoothMain[idx]) });
-    fillStops.push({ offsetPct, color: heatFillColor(smoothMain[idx]) });
+    const idx = Math.min(smoothIntensity.length - 1, Math.round(frac * (smoothIntensity.length - 1)));
+    cssStops.push(`${heatFillColor(smoothIntensity[idx])} ${(frac * 100).toFixed(1)}%`);
   }
+  const fillGradientCss = `linear-gradient(90deg, ${cssStops.join(", ")})`;
 
-  // Helper to sample ridge Y at any X
-  const sampleRidgeY = (x: number) => {
-    const frac = Math.max(0, Math.min(1, x / safeW));
-    const idx = Math.min(mainPoints.length - 1, Math.round(frac * (mainPoints.length - 1)));
-    return mainPoints[idx]?.y ?? baseY;
-  };
-
-  // Build precision vertical hairline needles inside the wave silhouette:
+  // Build precision vertical hairline needles along the bottom edge:
   // 1 needle = 1 item, height reflects duration, color distinguishes events vs todos.
   const visibleItems = positioned
     .filter(item => item.midX >= 2 && item.midX <= safeW - 2)
     .sort((a, b) => a.midX - b.midX);
 
   const needles: GearWaveNeedle[] = [];
+  const maxNeedleH = Math.max(12, Math.min(19, height - 10));
   for (const item of visibleItems) {
     const variant: GearWaveNeedle["variant"] =
       item.entry.kind === "event"
@@ -612,17 +484,14 @@ export function buildGearWaveHeatmap(
           ? "todo-hi"
           : "todo";
 
-    // Nudge slightly if another needle occupies the exact same x so simultaneous items stay countable
     let x = item.midX;
     const prevNeedle = needles[needles.length - 1];
     if (prevNeedle && Math.abs(x - prevNeedle.x) < 3.4) {
       x = Math.min(safeW - 2, prevNeedle.x + 3.4);
     }
 
-    const ridgeY = sampleRidgeY(x);
-    const maxUnderWave = Math.max(8, Math.min(height - 6, Math.round(height - ridgeY - 1)));
     const durationRatio = Math.min(1, item.durationHours / 3.5);
-    const needleH = Math.round(Math.max(7, Math.min(maxUnderWave, 7 + durationRatio * (maxUnderWave - 7))));
+    const needleH = Math.round(7 + durationRatio * (maxNeedleH - 7));
 
     needles.push({
       id: item.entry.id,
@@ -633,7 +502,7 @@ export function buildGearWaveHeatmap(
     });
   }
 
-  // Build clickable peak clusters (by local day when zoomed out, or by contiguous gap <= 42px when zoomed in)
+  // Build clickable peak clusters (by local day when zoomed out, or by contiguous gap <= 38px when zoomed in)
   const clusters: GearWaveCluster[] = [];
   const groupByDay = pxPerHour < 20;
 
@@ -672,11 +541,7 @@ export function buildGearWaveHeatmap(
   }
 
   return {
-    backAreaD,
-    mainAreaD,
-    mainStrokeD,
-    strokeStops,
-    fillStops,
+    fillGradientCss,
     needles,
     clusters,
     height,
