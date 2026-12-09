@@ -8,7 +8,7 @@ import { useLayoutMode } from "@/hooks/use-layout-mode";
 type SyncStatus = "idle" | "syncing" | "success" | "error";
 
 type AppHeaderProps = {
-  activePage: "timeline" | "calendar" | "memo";
+  activePage: "timeline" | "calendar" | "memo" | "search";
   tips: string[];
   cloudEnabled: boolean;
   isOnline: boolean;
@@ -54,6 +54,15 @@ function MemoIcon() {
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
       <rect x="4" y="2.8" width="12" height="14.4" rx="2.2" />
       <path d="M7 7h6M7 10.2h6M7 13.4h4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="9.2" cy="9.2" r="5.6" />
+      <path d="M13.4 13.4l3.6 3.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -223,6 +232,9 @@ export function AppHeader({
             <Link href="/memo" className={`page-nav-link ${activePage === "memo" ? "active" : ""}`}>
               备忘录
             </Link>
+            <Link href="/search" className={`page-nav-link ${activePage === "search" ? "active" : ""}`}>
+              搜索
+            </Link>
           </nav>
 
           {!isOnline && (
@@ -334,6 +346,14 @@ export function AppHeader({
           >
             <MemoIcon />
             <span>备忘录</span>
+          </Link>
+          <Link
+            href="/search"
+            className={`claude-nav-item ${activePage === "search" ? "is-active" : ""}`}
+            onClick={() => { if (!sidebarPinned) setSidebarPeeking(false); }}
+          >
+            <SearchIcon />
+            <span>搜索</span>
           </Link>
         </nav>
 
@@ -463,6 +483,14 @@ export function AppHeader({
             >
               <MemoIcon />
               <span>备忘录</span>
+            </Link>
+            <Link
+              href="/search"
+              className={`claude-nav-item ${activePage === "search" ? "is-active" : ""}`}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <SearchIcon />
+              <span>搜索</span>
             </Link>
             <hr className="claude-drawer-divider" />
             <button

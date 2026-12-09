@@ -55,6 +55,7 @@ const routes = {
   "app/page.tsx": "@/features/workspace/workspace-page",
   "app/calendar/page.tsx": "@/features/calendar/calendar-page",
   "app/memo/page.tsx": "@/features/memo/memo-page",
+  "app/search/page.tsx": "@/features/search/search-page",
 };
 for (const [file, target] of Object.entries(routes)) {
   const expected = 'export { default } from "' + target + '";';
