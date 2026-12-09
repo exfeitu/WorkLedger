@@ -1086,13 +1086,6 @@ export function GearTimeline({
                       className="gt-wave-layer"
                       style={{ background: waveHeatmap.fillGradientCss }}
                     >
-                      {waveHeatmap.needles.map(needle => (
-                        <span
-                          key={"wn-" + needle.id}
-                          className={`gt-wave-needle var-${needle.variant}`}
-                          style={{ left: needle.x, height: needle.height }}
-                        />
-                      ))}
                       {waveHeatmap.clusters.map(cluster => (
                         <button
                           key={cluster.id}

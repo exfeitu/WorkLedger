@@ -591,29 +591,6 @@
   pointer-events: none;
 }
 
-.gt-wave-needle {
-  position: absolute;
-  bottom: 1px;
-  width: 2.2px;
-  border-radius: 2px 2px 0 0;
-  transform: translateX(-50%);
-  pointer-events: none;
-  z-index: 3;
-}
-
-.gt-wave-needle.var-ev {
-  background: rgba(31, 98, 56, 0.76);
-}
-
-.gt-wave-needle.var-todo {
-  background: rgba(217, 109, 130, 0.86);
-}
-
-.gt-wave-needle.var-todo-hi {
-  background: var(--danger);
-  box-shadow: 0 0 5px rgba(217, 109, 130, 0.55);
-}
-
 .gt-wave-hit {
   position: absolute;
   top: 0;
