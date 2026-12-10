@@ -341,11 +341,19 @@ button {
 }
 
 /* ===== 新版自适应侧栏布局（保留原薄荷绿配色，遵循 adaptive-ui 规范） ===== */
+/* 默认侧栏为悬浮抽屉，不占主内容区左侧空间；仅在用户主动固定侧栏时预留左侧宽度 */
 html[data-layout="sidebar"] .app-shell {
+  width: min(1160px, calc(100% - 36px));
+  margin-left: auto;
+  margin-right: auto;
+  padding-top: 14px;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), margin-left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-layout="sidebar"][data-sidebar-pinned="true"] .app-shell {
   width: min(1160px, calc(100% - 244px));
   margin-left: max(224px, calc((100% - 1160px) / 2));
   margin-right: auto;
-  padding-top: 14px;
 }
 
 .claude-edge-hotspot {
@@ -512,7 +520,8 @@ html[data-layout="sidebar"] .app-shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   padding: 10px 16px;
   border-radius: 18px;
 }
@@ -525,10 +534,16 @@ html[data-layout="sidebar"] .app-shell {
   gap: 10px;
 }
 
+.claude-topbar-actions button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .claude-topbar-title {
   margin: 0;
   font-size: clamp(1.2rem, 1.4vw, 1.45rem);
   color: var(--text);
+  white-space: nowrap;
 }
 
 .claude-mobile-menu-btn {
