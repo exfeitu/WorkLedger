@@ -111,6 +111,7 @@ export function GearTimeline({
   const [expandedNights, setExpandedNights] = useState<Set<number>>(() => new Set());
   const [selection, setSelection] = useState<TimelineSelection>(null);
   const [isVertical, setIsVertical] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState(820);
   const [axisSize, setAxisSize] = useState(960);
   const [crossWidth, setCrossWidth] = useState(320);
   const [isPanning, setIsPanning] = useState(false);
@@ -139,6 +140,7 @@ export function GearTimeline({
     const updateViewport = () => {
       const mobile = window.innerWidth < 768;
       setIsVertical(mobile);
+      setViewportHeight(window.innerHeight);
       const el = canvasRef.current;
       if (el) {
         setAxisSize(Math.max(260, mobile ? el.clientHeight : el.clientWidth));
@@ -368,12 +370,14 @@ export function GearTimeline({
     return allOverflowGroups.filter(g => g.endMs > viewStartMs && g.startMs < viewEndMs);
   }, [allOverflowGroups, viewStartMs, viewEndMs]);
 
-  // 桌面横向画布保持统一固定高度，避免跨天平移或有无卡片时页面上下跳动；
-  // 卡片自身仍按并发数封顶高度（单卡 156px / 双卡 134px / 三卡 106px），不强行撑满空白区域。
+  // 桌面横向画布按浏览器视口高度自适应（248px ~ 368px）：
+  // 矮屏/高缩放办公电脑能一屏完整展示时间轴与下方板块，大屏仍保留充裕的 3 层错落空间，
+  // 且左右跨天拖拽时画布高度保持稳定、不跳动。
   const laneGap = isVertical ? 8 : 10;
   const topPad = 14;
-  const horizontalCanvasHeight = isVertical ? 460 : 386;
-  const totalTrackH = 330;
+  const desktopCanvasHeight = Math.max(248, Math.min(368, Math.round(viewportHeight - 360)));
+  const horizontalCanvasHeight = isVertical ? 460 : desktopCanvasHeight;
+  const totalTrackH = Math.max(196, horizontalCanvasHeight - 52);
 
   // Visible day indices for ruler & grid rendering
   const originMs = todayStartMs + GEAR_CORE_START_H * GEAR_HOUR_MS;
@@ -762,19 +766,21 @@ export function GearTimeline({
       }
     }
 
-    // 2) Three direct-paired bands across the 386px canvas:
-    //    Each unit = [26px real-duration bar] + [7px upward isosceles triangle] + [80px crisp card] = 113px
-    const barH = 26;
+    // 2) Direct-paired bands across the adaptive canvas height:
+    //    Tall desktop viewports use 3 non-overlapping bands; compact office monitors use 2 clean bands.
+    const isCompactCanvas = horizontalCanvasHeight < 336;
+    const barH = isCompactCanvas ? 22 : 26;
     const tipGap = 7;
-    const bodyH = pxPerHour < 14 ? 76 : 80;
+    const bodyH = isCompactCanvas ? 74 : (pxPerHour < 14 ? 76 : 80);
     const totalUnitH = barH + tipGap + bodyH;
     const canvasMinY = 10;
     const canvasMaxY = horizontalCanvasHeight - 10;
 
-    const band0Top = canvasMinY;
-    const band1Top = Math.round((canvasMinY + canvasMaxY - totalUnitH) / 2);
-    const band2Top = canvasMaxY - totalUnitH;
-    const bandTops = [band0Top, band1Top, band2Top];
+    const useThreeBands = (canvasMaxY - canvasMinY) >= totalUnitH * 3 + 6;
+    const bandTops = useThreeBands
+      ? [canvasMinY, Math.round((canvasMinY + canvasMaxY - totalUnitH) / 2), canvasMaxY - totalUnitH]
+      : [canvasMinY, canvasMaxY - totalUnitH];
+    const bandIndices = bandTops.map((_, idx) => idx);
 
     const placedCenters: { x: number; band: number; alignBias: number }[] = [];
     const nextSticky = new Map<string, { band: number; alignIdx: number }>();
@@ -804,7 +810,7 @@ export function GearTimeline({
       const usedBandsNearby = new Set(nearbyPrev.map(p => p.band));
       const prevChoice = stickyBubbleRef.current.get(entry.id);
 
-      const bandOrder = [0, 1, 2].sort((a, b) => {
+      const bandOrder = [...bandIndices].sort((a, b) => {
         if (prevChoice) {
           const aPrev = a === prevChoice.band ? 0 : 1;
           const bPrev = b === prevChoice.band ? 0 : 1;
