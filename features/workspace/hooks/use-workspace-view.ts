@@ -50,5 +50,5 @@ export function useWorkspaceView({ events, todos, memos, customTags, departmentF
     [events, todos, memos, customTags],
   );
 
-  return { departmentChoices, contactChoices, filteredTodos, activeTodos, archivedTodos, todoTree, archivedTodoTree, todayFocus, todayRecords, linkedTodoTitles, linkedEventTitles, searchResults, availableTags };
+  return { departmentChoices, contactChoices, filteredTodos, activeTodos, archivedTodos, todoTree, archivedTodoTree, todayFocus, todayRecords, linkedTodoTitles, linkedEventTitles, allSearchItems, searchResults, availableTags };
 }

@@ -78,7 +78,7 @@ export default function HomePage() {
   const {
     departmentChoices, contactChoices, filteredTodos, activeTodos, archivedTodos,
     todoTree, archivedTodoTree, todayFocus, todayRecords, linkedTodoTitles,
-    linkedEventTitles, searchResults, availableTags,
+    linkedEventTitles, allSearchItems, searchResults, availableTags,
   } = useWorkspaceView({ events, todos, memos, customTags, departmentFilter, contactFilter, searchQuery });
 
   // 归档恢复：一键改回"进行中"，回到待办列表
@@ -468,7 +468,7 @@ export default function HomePage() {
                     ]} />
                   </div>
                 </div>
-                <SearchPanel results={searchResults} query={searchQuery} onQueryChange={setSearchQuery} availableTags={availableTags} inputRef={searchInputRef} />
+                <SearchPanel results={searchResults} allItems={allSearchItems} query={searchQuery} onQueryChange={setSearchQuery} availableTags={availableTags} inputRef={searchInputRef} />
               </article>
             </section>
           </section>

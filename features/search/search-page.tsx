@@ -114,6 +114,7 @@ export default function SearchPage() {
             </div>
             <SearchPanel
               results={searchResults}
+              allItems={allSearchItems}
               query={searchQuery}
               onQueryChange={setSearchQuery}
               availableTags={availableTags}

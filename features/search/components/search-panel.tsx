@@ -4,6 +4,8 @@ import { filterAndSortResults, SearchSort } from "@/lib/search-results";
 
 type SearchPanelProps = {
   results: SearchResult[];
+  /** 全量可检索条目：关键词为空但选择了类型或标签时，直接从全量记录中筛选 */
+  allItems?: SearchResult[];
   query: string;
   onQueryChange: (value: string) => void;
   /** 全量可选标签（预设 + 自定义 + 数据中出现过的）；未传时回退为从结果派生。 */
@@ -36,18 +38,22 @@ function highlight(text: string, query: string): React.ReactNode {
   return parts;
 }
 
-export function SearchPanel({ results, query, onQueryChange, availableTags, inputRef }: SearchPanelProps) {
+export function SearchPanel({ results, allItems, query, onQueryChange, availableTags, inputRef }: SearchPanelProps) {
   const [kind, setKind] = useState<SearchResult["kind"] | "all">("all");
   const [tag, setTag] = useState("");
   const [sort, setSort] = useState<SearchSort>("default");
+  const hasQuery = query.trim().length > 0;
+  const hasFilters = kind !== "all" || tag !== "";
   // 选项来自全量标签；附带当前结果与已选值，避免筛选过程中选项跳动。
   const tags = useMemo(() => {
     const merged = new Set([...(availableTags ?? []), ...results.flatMap((result) => result.tags)]);
     if (tag) merged.add(tag);
     return Array.from(merged).sort((a, b) => a.localeCompare(b, "zh-CN"));
   }, [availableTags, results, tag]);
-  const visibleResults = useMemo(() => filterAndSortResults(results, kind, tag, sort), [results, kind, tag, sort]);
-  const hasFilters = kind !== "all" || tag !== "";
+  const visibleResults = useMemo(() => {
+    const sourceItems = hasQuery ? results : (hasFilters ? (allItems ?? results) : []);
+    return filterAndSortResults(sourceItems, kind, tag, sort);
+  }, [allItems, hasFilters, hasQuery, kind, results, sort, tag]);
   const kindLabel = (kind: SearchResult["kind"]) => {
     if (kind === "todo") return "待办";
     if (kind === "event") return "工作记录";
@@ -90,7 +96,11 @@ export function SearchPanel({ results, query, onQueryChange, availableTags, inpu
         </label>
         {hasFilters || sort !== "default" ? <button type="button" className="button ghost" onClick={() => { setKind("all"); setTag(""); setSort("default"); }}>重置筛选与排序</button> : null}
       </div>
-      {query.trim() ? <p className="search-result-count" role="status">显示 {visibleResults.length} / {results.length} 条结果</p> : null}
+      {hasQuery ? (
+        <p className="search-result-count" role="status">显示 {visibleResults.length} / {results.length} 条结果</p>
+      ) : hasFilters ? (
+        <p className="search-result-count" role="status">筛选到 {visibleResults.length} 条结果</p>
+      ) : null}
       <div className="search-results">
         {visibleResults.length > 0 ? (
           visibleResults.map((result) => (
@@ -112,7 +122,11 @@ export function SearchPanel({ results, query, onQueryChange, availableTags, inpu
           ))
         ) : (
           <p style={{ color: "var(--muted)", textAlign: "center", padding: "20px 0" }}>
-            {query.trim() ? (results.length > 0 && hasFilters ? "没有符合筛选条件的结果，可重置筛选后查看全部匹配项" : "未找到匹配结果") : "输入关键词开始搜索"}
+            {hasQuery
+              ? (results.length > 0 && hasFilters ? "没有符合筛选条件的结果，可重置筛选后查看全部匹配项" : "未找到匹配结果")
+              : hasFilters
+                ? "当前筛选条件下暂无记录"
+                : "输入关键词，或直接选择类型 / 标签浏览记录"}
           </p>
         )}
       </div>
