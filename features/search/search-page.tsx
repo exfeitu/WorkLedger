@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { BackupReminder } from "@/components/backup-reminder";
 import { ExportPanel } from "@/components/export-panel";
@@ -14,7 +15,9 @@ import { BASE_TAGS } from "@/lib/constants";
 import { buildSearchIndex, findSearchResults } from "@/lib/search-index";
 import { collectFilterTags } from "@/lib/search-results";
 
-export default function SearchPage() {
+function SearchPageContent() {
+  const searchParams = useSearchParams();
+  const initialTag = searchParams.get("tag") ?? "";
   const {
     events,
     todos,
@@ -30,10 +33,6 @@ export default function SearchPage() {
   } = useAppData();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [initialTag] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return new URLSearchParams(window.location.search).get("tag") ?? "";
-  });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const {
     showSettingsPanel,
@@ -117,6 +116,7 @@ export default function SearchPage() {
               </div>
             </div>
             <SearchPanel
+              key={initialTag}
               results={searchResults}
               allItems={allSearchItems}
               query={searchQuery}
@@ -144,5 +144,20 @@ export default function SearchPage() {
 
       <BackupReminder onOpenExport={() => setShowExportPanel(true)} />
     </main>
+  );
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense
+      fallback={(
+        <main className="app-shell">
+          <div className="skeleton-block" style={{ height: 84 }} />
+          <div className="skeleton-block" style={{ height: 420 }} />
+        </main>
+      )}
+    >
+      <SearchPageContent />
+    </Suspense>
   );
 }
