@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { EventItem, TodoItem } from "@/types";
 
@@ -105,13 +106,18 @@ export function StatsDashboard({ events, todos }: StatsProps) {
           {stats.topTags.length > 0 ? (
             <div className="stats-tag-bars">
               {stats.topTags.map(([tag, count]) => (
-                <div key={tag} className="stats-tag-row">
+                <Link
+                  key={tag}
+                  href={`/search?tag=${encodeURIComponent(tag)}`}
+                  className="stats-tag-row stats-tag-link"
+                  title={`点击查看「${tag}」相关记录（${count} 条）`}
+                >
                   <span className="stats-tag-name">{tag}</span>
                   <div className="stats-tag-track">
                     <div className="stats-tag-fill" style={{ width: `${(count / stats.maxTag) * 100}%` }} />
                   </div>
                   <span className="stats-tag-count">{count}</span>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (

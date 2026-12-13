@@ -163,6 +163,32 @@
   gap: 8px;
 }
 
+.stats-tag-link {
+  text-decoration: none;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.stats-tag-link:hover,
+.stats-tag-link:focus-visible {
+  background: rgba(108, 156, 120, 0.12);
+  outline: none;
+}
+
+.stats-tag-link:hover .stats-tag-name,
+.stats-tag-link:focus-visible .stats-tag-name {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+.stats-tag-link:hover .stats-tag-count,
+.stats-tag-link:focus-visible .stats-tag-count {
+  color: var(--accent-deep);
+}
+
 .stats-tag-name {
   font-size: 0.8rem;
   color: var(--text);

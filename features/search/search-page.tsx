@@ -30,6 +30,10 @@ export default function SearchPage() {
   } = useAppData();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [initialTag] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("tag") ?? "";
+  });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const {
     showSettingsPanel,
@@ -118,6 +122,7 @@ export default function SearchPage() {
               query={searchQuery}
               onQueryChange={setSearchQuery}
               availableTags={availableTags}
+              initialTag={initialTag}
               inputRef={searchInputRef}
             />
           </article>

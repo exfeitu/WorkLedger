@@ -10,6 +10,8 @@ type SearchPanelProps = {
   onQueryChange: (value: string) => void;
   /** 全量可选标签（预设 + 自定义 + 数据中出现过的）；未传时回退为从结果派生。 */
   availableTags?: string[];
+  /** 初始选中的标签（例如从数据统计页点击标签跳转过来） */
+  initialTag?: string;
   inputRef?: React.Ref<HTMLInputElement>;
 };
 
@@ -38,9 +40,9 @@ function highlight(text: string, query: string): React.ReactNode {
   return parts;
 }
 
-export function SearchPanel({ results, allItems, query, onQueryChange, availableTags, inputRef }: SearchPanelProps) {
+export function SearchPanel({ results, allItems, query, onQueryChange, availableTags, initialTag, inputRef }: SearchPanelProps) {
   const [kind, setKind] = useState<SearchResult["kind"] | "all">("all");
-  const [tag, setTag] = useState("");
+  const [tag, setTag] = useState(initialTag ?? "");
   const [sort, setSort] = useState<SearchSort>("default");
   const hasQuery = query.trim().length > 0;
   const hasFilters = kind !== "all" || tag !== "";
